@@ -53,7 +53,7 @@ DEFAULT_INTERVAL_CFG = {
     "pilihan_menit": "15 menit",
     "menit_kustom": 15,
     "jumlah_interval": 4,
-    "metode_agregasi": "Jumlahkan seluruh interval (Total 1 Jam / Periode)"
+    "metode_agregasi": "Jumlahkan seluruh interval (Total Periode)"
 }
 
 
@@ -62,7 +62,7 @@ def buat_default_interval_data(jumlah_interval=4):
     for p in SEMUA_PENDEKAT:
         base = DEFAULT_INPUT[p]
         baris_list = []
-        for idx in range(jumlah_interval):
+        for _ in range(jumlah_interval):
             baris_list.append({
                 "MP": int(round(base["MP"] / jumlah_interval)),
                 "KB": int(round(base["KB"] / jumlah_interval)),
@@ -175,6 +175,8 @@ if "interval_cfg" not in st.session_state:
     cfg_init = dict(DEFAULT_INTERVAL_CFG)
     if last_snap and "interval_cfg" in last_snap:
         cfg_init.update(last_snap["interval_cfg"])
+    if "Ekspansi" in str(cfg_init.get("metode_agregasi", "")):
+        cfg_init["metode_agregasi"] = DEFAULT_INTERVAL_CFG["metode_agregasi"]
     st.session_state.interval_cfg = cfg_init
 
 if "interval_data" not in st.session_state:
@@ -563,6 +565,23 @@ def terapkan_tema(is_dark: bool):
         span.badge-bad {{ background-color: #FEE2E2 !important; color: #7F1D1D !important; border: 1px solid #FCA5A5; }}
         span.badge-info {{ background-color: #DCECF5 !important; color: #0E3950 !important; border: 1px solid #84B3CE; }}
 
+        .materi-card {{
+            background-color: {palet['bg_card']} !important;
+            border: 1.5px solid {palet['border']} !important;
+            border-left: 6px solid {palet['primary']} !important;
+            border-radius: 12px !important;
+            padding: 18px 22px !important;
+            margin: 14px 0 20px 0 !important;
+        }}
+        .materi-card h4, .materi-card h5 {{
+            color: {palet['text_main']} !important;
+            margin-top: 0 !important;
+        }}
+        .materi-card p, .materi-card li {{
+            color: {palet['text_main']} !important;
+            line-height: 1.65 !important;
+        }}
+
         .quote-box {{
             background-color: {palet['bg_card']};
             border: 1px solid {palet['border']};
@@ -671,14 +690,9 @@ def get_emp_pkji(tipe_pendekat):
 def hitung_agregasi_interval(
     interval_data_dict: dict,
     pendekat_aktif: list,
-    durasi_menit: int,
-    jumlah_interval: int,
-    metode_agregasi: str
+    jumlah_interval: int
 ):
     hasil_kend_jam = {}
-    total_menit_survei = max(1, durasi_menit * jumlah_interval)
-    faktor_ekspansi = 60.0 / total_menit_survei
-
     for p in pendekat_aktif:
         baris_list = interval_data_dict.get(p, [])[:jumlah_interval]
         sum_mp = sum(int(b.get("MP", 0)) for b in baris_list)
@@ -686,28 +700,16 @@ def hitung_agregasi_interval(
         sum_sm = sum(int(b.get("SM", 0)) for b in baris_list)
         sum_ktb = sum(int(b.get("KTB", 0)) for b in baris_list)
 
-        if "Ekspansi" in metode_agregasi:
-            hasil_kend_jam[p] = {
-                "MP": round(sum_mp * faktor_ekspansi, 2),
-                "KB": round(sum_kb * faktor_ekspansi, 2),
-                "SM": round(sum_sm * faktor_ekspansi, 2),
-                "KTB": round(sum_ktb * faktor_ekspansi, 2),
-                "raw_sum_MP": sum_mp,
-                "raw_sum_KB": sum_kb,
-                "raw_sum_SM": sum_sm,
-                "raw_sum_KTB": sum_ktb,
-            }
-        else:
-            hasil_kend_jam[p] = {
-                "MP": float(sum_mp),
-                "KB": float(sum_kb),
-                "SM": float(sum_sm),
-                "KTB": float(sum_ktb),
-                "raw_sum_MP": sum_mp,
-                "raw_sum_KB": sum_kb,
-                "raw_sum_SM": sum_sm,
-                "raw_sum_KTB": sum_ktb,
-            }
+        hasil_kend_jam[p] = {
+            "MP": float(sum_mp),
+            "KB": float(sum_kb),
+            "SM": float(sum_sm),
+            "KTB": float(sum_ktb),
+            "raw_sum_MP": sum_mp,
+            "raw_sum_KB": sum_kb,
+            "raw_sum_SM": sum_sm,
+            "raw_sum_KTB": sum_ktb,
+        }
     return hasil_kend_jam
 
 
@@ -725,16 +727,16 @@ def hitung_konversi_smp(data_input, custom_emp_map, pendekat_aktif):
         rows.append({
             "Pendekat": p,
             "Tipe": d["tipe"],
-            "MP (kend/jam)": round(d["MP"], 1),
-            "KB (kend/jam)": round(d["KB"], 1),
-            "SM (kend/jam)": round(d["SM"], 1),
-            "KTB (kend/jam)": round(d["KTB"], 1),
+            "MP (kend)": round(d["MP"], 1),
+            "KB (kend)": round(d["KB"], 1),
+            "SM (kend)": round(d["SM"], 1),
+            "KTB (kend)": round(d["KTB"], 1),
             "eMP (MP/KB/SM/KTB)": f"{emp['MP']:.2f} / {emp['KB']:.2f} / {emp['SM']:.2f} / {emp['KTB']:.2f}",
-            "MP (smp/jam)": round(q_mp, 2),
-            "KB (smp/jam)": round(q_kb, 2),
-            "SM (smp/jam)": round(q_sm, 2),
-            "KTB (smp/jam)": round(q_ktb, 2),
-            "Total Arus Q (smp/jam)": round(q_total, 2),
+            "MP (smp)": round(q_mp, 2),
+            "KB (smp)": round(q_kb, 2),
+            "SM (smp)": round(q_sm, 2),
+            "KTB (smp)": round(q_ktb, 2),
+            "Total Arus Q (smp)": round(q_total, 2),
         })
     return pd.DataFrame(rows)
 
@@ -826,7 +828,7 @@ def hitung_kinerja_lengkap(
             "L_E (m)": round(L_E, 2),
             "w_H (s)": round(w_H, 1),
             "c_s (s)": round(c_s, 1),
-            "Q (smp/jam)": round(Q_smp, 1),
+            "Q (smp)": round(Q_smp, 1),
             "J_0 (smp/jam)": round(J_0, 1),
             "J (smp/jam)": round(J, 1),
             "C (smp/jam)": round(C, 1),
@@ -863,7 +865,7 @@ def tampilkan_detail_rumus(nama_rumus, det):
         st.latex(r"Q = (N_{MP} \times e_{MP}) + (N_{KB} \times e_{KB}) + (N_{SM} \times e_{SM}) + (N_{KTB} \times e_{KTB})")
         render_kotak_hitungan([
             f"Q = ({det['MP']} × {det['emp_MP']}) + ({det['KB']} × {det['emp_KB']}) + ({det['SM']} × {det['emp_SM']}) + ({det['KTB']} × {det['emp_KTB']})",
-            f"Hasil Akhir: Q = {det['Q_smp']:.2f} smp/jam"
+            f"Hasil Akhir: Q = {det['Q_smp']:.2f} smp"
         ])
     elif nama_rumus == "Lebar Efektif Pendekat (L_E)":
         st.latex(r"L_E = L - L_{BKiJT}")
@@ -942,6 +944,8 @@ def catat_history(
     label_simpang = identitas_dict.get("nama_simpang") or "Simpang Tanpa Nama"
     label_waktu = datetime.now().strftime("%d/%m %H:%M")
     kode_tipe = "3L" if tipe_simpang_val == "Simpang 3 Lengan" else "4L"
+    cfg_bersih = dict(interval_cfg_dict)
+    cfg_bersih["metode_agregasi"] = DEFAULT_INTERVAL_CFG["metode_agregasi"]
     snapshot = {
         "label": f"[{kode_tipe}] {label_simpang} ({label_waktu})",
         "identitas": dict(identitas_dict),
@@ -951,7 +955,7 @@ def catat_history(
         "sinyal": dict(sinyal_dict),
         "pendekat": {p: dict(d) for p, d in pendekat_dict.items()},
         "emp_custom": {p: dict(e) for p, e in emp_custom_dict.items()},
-        "interval_cfg": dict(interval_cfg_dict),
+        "interval_cfg": cfg_bersih,
         "interval_data": json.loads(json.dumps(interval_data_dict)),
         "last_quote": st.session_state.quote_sesi_ini
     }
@@ -995,11 +999,11 @@ def terapkan_snapshot(snap):
 
     cfg_new = dict(DEFAULT_INTERVAL_CFG)
     cfg_new.update(snap.get("interval_cfg", {}))
+    cfg_new["metode_agregasi"] = DEFAULT_INTERVAL_CFG["metode_agregasi"]
     st.session_state.interval_cfg = cfg_new
     st.session_state["m1_pilihan_menit"] = cfg_new["pilihan_menit"]
     st.session_state["m1_menit_kustom"] = int(cfg_new["menit_kustom"])
     st.session_state["m1_jml_interval"] = int(cfg_new["jumlah_interval"])
-    st.session_state["m1_metode_agregasi"] = cfg_new["metode_agregasi"]
 
     if "interval_data" in snap:
         st.session_state.interval_data = json.loads(json.dumps(snap["interval_data"]))
@@ -1177,7 +1181,6 @@ else:
     # ==========================================
     st.sidebar.header("⚙️ Parameter Input Simpang")
 
-    # REVISI 3: Pemilihan Tipe Simpang Sesuai PKJI (3 Lengan / 4 Lengan)
     st.sidebar.subheader("1. Tipe Simpang (PKJI)")
     tipe_opsi = ["Simpang 4 Lengan", "Simpang 3 Lengan"]
     tipe_idx = tipe_opsi.index(st.session_state.tipe_simpang) if st.session_state.tipe_simpang in tipe_opsi else 0
@@ -1210,7 +1213,6 @@ else:
 
     pendekat_aktif_list = get_pendekat_aktif(st.session_state.tipe_simpang, st.session_state.lengan_nonaktif)
 
-    # Informasi Sinyal & Kota
     sinyal_init = st.session_state.sinyal_tersimpan
     kota_opsi = ["> 3.0", "1.0 - 3.0", "0.5 - 1.0", "0.1 - 0.5", "< 0.1"]
     kota_idx = kota_opsi.index(sinyal_init.get("ukuran_kota", "1.0 - 3.0")) if sinyal_init.get("ukuran_kota", "1.0 - 3.0") in kota_opsi else 1
@@ -1228,7 +1230,6 @@ else:
     f_uk_map = {"> 3.0": 1.05, "1.0 - 3.0": 1.00, "0.5 - 1.0": 0.94, "0.1 - 0.5": 0.88, "< 0.1": 0.82}
     F_UK = f_uk_map[ukuran_kota]
 
-    # Hitung agregasi arus dari data interval (REVISI 2) sebagai sumber utama arus kendaraan
     cfg_aktif = st.session_state.interval_cfg
     durasi_menit_aktif = (
         int(cfg_aktif["menit_kustom"])
@@ -1236,17 +1237,13 @@ else:
         else int(cfg_aktif["pilihan_menit"].split()[0])
     )
     jml_interval_aktif = int(cfg_aktif["jumlah_interval"])
-    metode_agregasi_aktif = cfg_aktif["metode_agregasi"]
 
     arus_teragregasi = hitung_agregasi_interval(
         st.session_state.interval_data,
         pendekat_aktif_list,
-        durasi_menit_aktif,
-        jml_interval_aktif,
-        metode_agregasi_aktif
+        jml_interval_aktif
     )
 
-    # 3. Data Geometrik, Sinyal & Keterangan Pendekat Aktif
     st.sidebar.subheader("3. Data Geometrik & Keterangan Pendekat")
     data_input = {}
 
@@ -1277,8 +1274,8 @@ else:
 
             ag_p = arus_teragregasi[p]
             st.caption(
-                f"Arus dari Interval Mode 1 ({jml_interval_aktif}×{durasi_menit_aktif} mnt): "
-                f"MP={ag_p['MP']:.0f}, KB={ag_p['KB']:.0f}, SM={ag_p['SM']:.0f}, KTB={ag_p['KTB']:.0f} kend/jam"
+                f"Total Interval Mode 1 ({jml_interval_aktif}×{durasi_menit_aktif} mnt): "
+                f"MP={ag_p['MP']:.0f}, KB={ag_p['KB']:.0f}, SM={ag_p['SM']:.0f}, KTB={ag_p['KTB']:.0f} kend"
             )
 
             data_input[p] = {
@@ -1319,7 +1316,6 @@ else:
     else:
         st.session_state.emp_custom_tersimpan = {}
 
-    # Hitung kinerja utama untuk pendekat aktif
     df_awal, c_s_awal, w_hh_awal, detail_awal = hitung_kinerja_lengkap(
         data_input, custom_emp_map, pendekat_aktif_list, fase, w_MS, w_K, F_UK
     )
@@ -1332,7 +1328,6 @@ else:
 
     df_konversi_global = hitung_konversi_smp(data_input, custom_emp_map, pendekat_aktif_list)
 
-    # Sinkronisasi data evaluasi Mode 3 untuk ekspor Excel
     ev_wh_aktif = st.session_state.get("eval_wh_map", {p: float(data_input[p]["w_H"]) for p in SEMUA_PENDEKAT})
     ev_l_aktif = st.session_state.get("eval_l_map", {p: float(data_input[p]["L"]) for p in SEMUA_PENDEKAT})
     ev_bk_aktif = st.session_state.get("eval_bk_map", {p: float(data_input[p]["L_BKiJT"]) for p in SEMUA_PENDEKAT})
@@ -1409,19 +1404,18 @@ else:
         "Parameter": [
             "Nama Simpang", "Tipe Simpang", "Pendekat Aktif", "Ruas Jalan",
             "Kota / Kabupaten", "Tanggal Survei", "Jam Survei", "Kondisi Cuaca",
-            "Surveyor", "Interval Survei", "Metode Agregasi Volume",
-            "Ukuran Kota", "Jumlah Fase", "Waktu Siklus Estimasi (s)"
+            "Surveyor", "Interval Survei", "Ukuran Kota", "Jumlah Fase",
+            "Waktu Siklus Estimasi (s)"
         ],
         "Keterangan": [
             identitas["nama_simpang"], st.session_state.tipe_simpang, daftar_pendekat_ket,
             identitas["ruas_jalan"], identitas["kota"], tgl_tampil,
             identitas["jam_survei"], identitas["cuaca"], identitas["surveyor"],
             f"{jml_interval_aktif} interval × {durasi_menit_aktif} menit ({jml_interval_aktif * durasi_menit_aktif} menit)",
-            metode_agregasi_aktif, ukuran_kota, fase, round(c_s_awal, 1)
+            ukuran_kota, fase, round(c_s_awal, 1)
         ]
     })
 
-    # Rekap detail interval mentah untuk sheet Excel
     rows_interval_excel = []
     for p in pendekat_aktif_list:
         label_p_xl = format_label_pendekat(p, ket_map_aktif, mode="newline")
@@ -1465,7 +1459,7 @@ else:
         "L_E (m)": "{:.2f}",
         "w_H (s)": "{:.1f}",
         "c_s (s)": "{:.1f}",
-        "Q (smp/jam)": "{:,.1f}",
+        "Q (smp)": "{:,.1f}",
         "J_0 (smp/jam)": "{:,.1f}",
         "J (smp/jam)": "{:,.1f}",
         "C (smp/jam)": "{:,.1f}",
@@ -1483,12 +1477,11 @@ else:
         st.subheader("🔄 Mode 1 — Input Interval Waktu & Konversi ke Satuan SMP")
         st.caption(
             f"Tipe aktif: **{st.session_state.tipe_simpang}** ({len(pendekat_aktif_list)} pendekat: {', '.join(pendekat_aktif_list)}). "
-            "Atur durasi interval pencatatan survei, isi volume kendaraan per interval, dan konversi otomatis ke satuan smp/jam."
+            "Atur durasi interval pencatatan survei, isi volume kendaraan per interval, dan konversi langsung ke satuan smp."
         )
 
-        # 1. Pengaturan Interval Waktu & eMP
-        st.markdown("#### 1. Pengaturan Interval Waktu Survei & Faktor eMP")
-        c_int1, c_int2, c_int3, c_int4 = st.columns([1.4, 1.2, 1.3, 2.3])
+        st.markdown("#### 1. Pengaturan Interval Waktu Survei")
+        c_int1, c_int2, c_int3 = st.columns([1.6, 1.4, 1.5])
 
         opsi_menit = ["5 menit", "10 menit", "15 menit", "Kustom (menit)"]
         idx_menit = opsi_menit.index(cfg_aktif["pilihan_menit"]) if cfg_aktif["pilihan_menit"] in opsi_menit else 2
@@ -1527,24 +1520,9 @@ else:
                 value=min(12, max(1, jml_awal)),
                 step=1,
                 key="m1_jml_interval",
-                help="Misal: 4 interval × 15 menit = 60 menit (1 jam)."
+                help="Misal: 4 interval × 15 menit = 60 menit."
             )
 
-        opsi_agregasi = [
-            "Jumlahkan seluruh interval (Total 1 Jam / Periode)",
-            "Ekspansi ke 1 Jam Puncak (Rata-rata Interval × 60/durasi)"
-        ]
-        idx_ag = opsi_agregasi.index(cfg_aktif["metode_agregasi"]) if cfg_aktif["metode_agregasi"] in opsi_agregasi else 0
-
-        with c_int4:
-            metode_agregasi_baru = st.selectbox(
-                "Metode Agregasi Volume ke kend/jam",
-                opsi_agregasi,
-                index=idx_ag,
-                key="m1_metode_agregasi"
-            )
-
-        # Pastikan struktur interval_data cukup untuk jumlah_interval_baru di semua pendekat
         for p in SEMUA_PENDEKAT:
             list_p = st.session_state.interval_data.setdefault(p, [])
             while len(list_p) < jml_interval_baru:
@@ -1554,23 +1532,21 @@ else:
             pilihan_menit_baru != cfg_aktif["pilihan_menit"]
             or int(menit_kustom_baru) != int(cfg_aktif["menit_kustom"])
             or int(jml_interval_baru) != int(cfg_aktif["jumlah_interval"])
-            or metode_agregasi_baru != cfg_aktif["metode_agregasi"]
         )
 
         st.session_state.interval_cfg = {
             "pilihan_menit": pilihan_menit_baru,
             "menit_kustom": int(menit_kustom_baru),
             "jumlah_interval": int(jml_interval_baru),
-            "metode_agregasi": metode_agregasi_baru
+            "metode_agregasi": DEFAULT_INTERVAL_CFG["metode_agregasi"]
         }
 
         total_durasi_menit = durasi_menit_baru * jml_interval_baru
         st.info(
             f"Rentang pencatatan aktif: **{jml_interval_baru} interval × {durasi_menit_baru} menit = {total_durasi_menit} menit**. "
-            "Perubahan angka pada tabel interval langsung teragregasi ke satuan `kend/jam` dan `smp/jam` untuk seluruh mode."
+            "Volume per interval dijumlahkan langsung apa adanya dan dikonversi ke satuan `smp` untuk seluruh mode."
         )
 
-        # 2. Input Data Volume Kendaraan per Interval & Keterangan Opsional Pendekat
         st.markdown("#### 2. Input Volume Kendaraan per Interval Waktu (kend/interval)")
 
         tabs_pendekat = st.tabs([
@@ -1598,7 +1574,6 @@ else:
                         f"SM={custom_emp_map[p]['SM']:.2f}, KTB={custom_emp_map[p]['KTB']:.2f}"
                     )
 
-                # Buat DataFrame editable untuk interval pendekat p
                 rows_edit = []
                 for idx_i in range(jml_interval_baru):
                     m_awal = idx_i * durasi_menit_baru
@@ -1646,13 +1621,10 @@ else:
         if perlu_rerun_cfg:
             st.rerun()
 
-        # Hitung ulang agregasi & konversi SMP terbaru
         arus_m1_terbaru = hitung_agregasi_interval(
             st.session_state.interval_data,
             pendekat_aktif_list,
-            durasi_menit_baru,
-            jml_interval_baru,
-            metode_agregasi_baru
+            jml_interval_baru
         )
         data_input_m1 = {}
         for p in pendekat_aktif_list:
@@ -1665,26 +1637,26 @@ else:
             })
             data_input_m1[p] = d_copy
 
-        st.markdown("#### 3. Tabel Rekapitulasi Agregasi & Konversi Satuan SMP (smp/jam)")
+        st.markdown("#### 3. Tabel Rekapitulasi Total Interval & Konversi Satuan SMP")
         df_konversi = hitung_konversi_smp(data_input_m1, custom_emp_map, pendekat_aktif_list)
         render_tabel_cantik(
             df_konversi,
             format_cols={
-                "MP (kend/jam)": "{:,.1f}",
-                "KB (kend/jam)": "{:,.1f}",
-                "SM (kend/jam)": "{:,.1f}",
-                "KTB (kend/jam)": "{:,.1f}",
-                "MP (smp/jam)": "{:,.2f}",
-                "KB (smp/jam)": "{:,.2f}",
-                "SM (smp/jam)": "{:,.2f}",
-                "KTB (smp/jam)": "{:,.2f}",
-                "Total Arus Q (smp/jam)": "{:,.2f}"
+                "MP (kend)": "{:,.0f}",
+                "KB (kend)": "{:,.0f}",
+                "SM (kend)": "{:,.0f}",
+                "KTB (kend)": "{:,.0f}",
+                "MP (smp)": "{:,.2f}",
+                "KB (smp)": "{:,.2f}",
+                "SM (smp)": "{:,.2f}",
+                "KTB (smp)": "{:,.2f}",
+                "Total Arus Q (smp)": "{:,.2f}"
             },
             ket_pendekat_map=st.session_state.keterangan_pendekat
         )
 
-        total_all_smp = df_konversi["Total Arus Q (smp/jam)"].sum()
-        st.metric("Total Arus Lalu Lintas Seluruh Pendekat Aktif", f"{total_all_smp:,.2f} smp/jam")
+        total_all_smp = df_konversi["Total Arus Q (smp)"].sum()
+        st.metric("Total Arus Lalu Lintas Seluruh Pendekat Aktif", f"{total_all_smp:,.2f} smp")
 
     # ==========================================================
     # MODE 2: PERHITUNGAN LENGKAP HINGGA LOS + RUMUS INTERAKTIF
@@ -1806,7 +1778,7 @@ else:
         )
 
     # ==========================================================
-    # MODE 3: PERBANDINGAN & EVALUASI PARAMETER (TANPA TOMBOL PRESET)
+    # MODE 3: PERBANDINGAN & EVALUASI PARAMETER
     # ==========================================================
     elif mode_pilihan == "Mode 3: Perbandingan & Evaluasi":
         st.subheader("⚖️ Mode 3 — Perbandingan Hasil Hitungan Pertama & Evaluasi")
@@ -1829,7 +1801,6 @@ else:
             st.session_state.setdefault(f"ev_l_{p}", float(data_input[p]["L"]))
             st.session_state.setdefault(f"ev_bk_{p}", float(data_input[p]["L_BKiJT"]))
 
-        # REVISI 1: Hanya input manual tanpa tombol preset cepat (Hijau +5s, Lebar +1,0m, Reset)
         st.markdown("#### 1. Pengaturan Parameter Evaluasi (Input Manual)")
         cols_p = st.columns(len(pendekat_aktif_list))
         for idx, p in enumerate(pendekat_aktif_list):
@@ -1916,7 +1887,7 @@ else:
             "LOS Evaluasi": df_evaluasi["LOS"]
         })
 
-        kolom_ringkas = ["Pendekat", "Tipe", "L_E (m)", "w_H (s)", "c_s (s)", "Q (smp/jam)", "C (smp/jam)", "DJ", "PA (m)", "Tundaan (s/smp)", "LOS"]
+        kolom_ringkas = ["Pendekat", "Tipe", "L_E (m)", "w_H (s)", "c_s (s)", "Q (smp)", "C (smp/jam)", "DJ", "PA (m)", "Tundaan (s/smp)", "LOS"]
 
         with tab_selisih:
             render_tabel_cantik(
@@ -1978,12 +1949,12 @@ else:
     # MODE 4: RUMUS-RUMUS YANG DIGUNAKAN SESUAI PKJI & MATERI
     # ==========================================================
     elif mode_pilihan == "Mode 4: Rumus-Rumus PKJI":
-        st.subheader("📚 Mode 4 — Kumpulan Rumus Perhitungan Simpang APILL (PKJI)")
+        st.subheader("📚 Mode 4 — Kumpulan Rumus & Teori Perencanaan Simpang APILL (PKJI 2023)")
         st.markdown("Berikut adalah rumusan matematis yang digunakan dalam perhitungan kinerja simpang bersinyal:")
 
         st.markdown("#### A. Konversi Arus Lalu Lintas ke Satuan SMP")
         st.latex(r"Q = (N_{MP} \times e_{MP}) + (N_{KB} \times e_{KB}) + (N_{SM} \times e_{SM}) + (N_{KTB} \times e_{KTB})")
-        st.caption("Keterangan: Q = arus total (smp/jam); N = volume kendaraan per jenis (kend/jam); eMP = ekivalen mobil penumpang sesuai tipe pendekat (P = Terlindung, O = Terlawan).")
+        st.caption("Keterangan: Q = arus total (smp); N = volume kendaraan per jenis (kend); eMP = ekivalen mobil penumpang sesuai tipe pendekat (P = Terlindung, O = Terlawan).")
 
         st.markdown("#### B. Lebar Efektif, Arus Jenuh Dasar & Arus Jenuh Tersesuaikan")
         st.latex(r"L_E = L - L_{BKiJT}")
@@ -2020,6 +1991,31 @@ else:
             ]
         })
         render_tabel_cantik(df_los_ref)
+
+        # REVISI 1: Materi 5.2 Perencanaan Pengaturan Simpang APILL (PKJI 2023)
+        st.markdown(
+            """
+            <div class="materi-card">
+                <h4>5.2 Perencanaan Pengaturan Simpang APILL (PKJI 2023)</h4>
+                <ol>
+                    <li><strong>Pemilihan Jenis Simpang:</strong> Penentuan jenis persimpangan baru (simpang prioritas, APILL, bundaran, atau simpang susun) didasarkan pada <strong>Biaya Siklus Hidup (BSH / life cycle costs)</strong>, yaitu perbandingan total biaya pembangunan dan pengoperasian terhadap arus lalu lintas yang dilayani.</li>
+                    <li><strong>Bentuk Simpang &amp; Tipe Jalan:</strong> Berlaku untuk <strong>Simpang-3 dan Simpang-4</strong> di wilayah perkotaan maupun semi-perkotaan pada pertemuan tipe jalan <strong>2/2-TT, 4/2-T, 6/2-T, 8/2-T</strong>, atau kombinasinya.</li>
+                    <li><strong>Asumsi Dasar Pengaturan Fase:</strong> Mengacu pada tipe simpang APILL dengan asumsi terdapat kereb dan trotoar, rasio belok kanan (RBKa) dan belok kiri (RBKi) masing-masing sekitar <strong>10% atau 25%</strong>, serta sistem kendali waktu tetap yang terisolir.</li>
+                    <li><strong>6 Pertimbangan Utama Memilih Tipe Simpang APILL:</strong>
+                        <ul>
+                            <li><strong>Jaga Derajat Kejenuhan (DJ &lt;= 0,85):</strong> Jika nilai DJ melebihi 0,85, maka pengaturan lampu lalu lintas atau geometri fisik simpang perlu ditingkatkan.</li>
+                            <li><strong>Pilih Tipe Paling Ekonomis:</strong> Bandingkan alternatif tipe simpang (misalnya tipe 311, 422L, dll.) dari sisi biaya dan kapasitas; pisahkan fase arus lurus dan belok kanan jika arus belok kanan dari arah berlawanan sangat padat.</li>
+                            <li><strong>Kinerja Lalu Lintas Optimal:</strong> Sesuaikan waktu siklus/sinyal dan geometri simpang agar nilai DJ dan tundaan rata-rata (T) tetap terkendali pada batas yang diharapkan.</li>
+                            <li><strong>Utamakan Keselamatan Lalu Lintas:</strong> Kurangi titik konflik melalui kanalisasi/pulau lalu lintas, pemisahan fase belok kanan (fase terlindung), dan pengaturan waktu antar hijau (all red + kuning) yang tepat.</li>
+                            <li><strong>Perhatikan Dampak Lingkungan:</strong> Kurangi kondisi berhenti-dan-jalan (stop-and-go) yang berlebihan untuk menekan emisi gas buang dan kebisingan (pengaturan terkoordinasi atau teraktualisasi lebih hemat emisi dibanding waktu tetap biasa).</li>
+                            <li><strong>Pertimbangkan Detail Teknis:</strong> Lengkapi dengan detail geometrik pendekat, marka jalan, rambu lalu lintas, dan fasilitas pejalan kaki pada tahap desain rinci.</li>
+                        </ul>
+                    </li>
+                </ol>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
         col_q_box, col_q_btn = st.columns([5.2, 1.3])
         with col_q_box:
