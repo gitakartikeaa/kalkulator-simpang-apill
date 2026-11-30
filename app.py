@@ -83,6 +83,46 @@ def parse_angka_aman(val, default_val: float, min_val: float = None, max_val: fl
     return res
 
 
+
+def aman_dict(val) -> dict:
+    return val if isinstance(val, dict) else {}
+
+
+def aman_float(val, default_val: float = 0.0, min_val: float = None, max_val: float = None) -> float:
+    return parse_angka_aman(val, default_val, min_val=min_val, max_val=max_val)
+
+
+def aman_label_pendekat(arah_val, ket_map: dict, mode: str = "inline", fallback: str = "-") -> str:
+    if arah_val is None:
+        return fallback
+    s = str(arah_val).strip()
+    if not s or s == "-":
+        return fallback
+    ket_d = aman_dict(ket_map)
+    if s in SEMUA_PENDEKAT:
+        return format_label_pendekat(s, ket_d, mode=mode)
+    ket = str(ket_d.get(s, "") or "").strip()
+    if not ket:
+        return s
+    if mode == "newline":
+        return f"{s}\n({ket})"
+    return f"{s} — {ket}"
+
+
+def aman_penentu_fase_label(apill_obj: dict, f_idx: int, ket_map: dict) -> str:
+    res_d = aman_dict(apill_obj)
+    pf_d = aman_dict(res_d.get("penentu_fase"))
+    ras_v = aman_float(res_d.get("ras"), 0.0, min_val=0.0)
+    raw_p = None
+    for k in (f_idx, str(f_idx)):
+        if k in pf_d and pf_d.get(k) not in (None, ""):
+            raw_p = pf_d.get(k)
+            break
+    if raw_p is None or str(raw_p).strip() in ("", "-"):
+        return "Jenuh (RAS ≥ 0,95)" if ras_v >= 0.95 else "-"
+    return aman_label_pendekat(raw_p, ket_map, mode="inline", fallback="-")
+
+
 def normalisasi_nama_kolom(col_name: str) -> str:
     return "".join(ch if ch.isalnum() else "_" for ch in str(col_name).strip().lower()).strip("_")
 
@@ -1523,10 +1563,14 @@ def hitung_perencanaan_apill_webster(
             kritis_per_fase[f] = 0.0
             penentu_per_fase[f] = "-"
 
-    ras = sum(kritis_per_fase.values())
+    ras = float(sum(aman_float(v, 0.0, min_val=0.0) for v in kritis_per_fase.values()))
+    if not np.isfinite(ras) or ras < 0.0:
+        ras = 0.0
     if ras >= 0.95:
         s0 = max(w_hh + 20.0, 120.0)
-        catatan_ras = "RAS ≥ 0,95 (mendekati/melebihi kapasitas jenuh; pertimbangkan penambahan lajur/fase atau tinjau ulang skema pergerakan)."
+        catatan_ras = (
+            f"RAS = {ras:.3f} (≥ 0,95 — kondisi jenuh/kritis; waktu siklus minimum {s0:.1f} dtk ditetapkan aman agar pembagian fase & evaluasi tetap berjalan tanpa error)."
+        )
     else:
         s0 = (1.5 * w_hh + 5.0) / max(0.05, (1.0 - ras))
         catatan_ras = "RAS < 0,90 (memenuhi syarat perancangan siklus metode Webster)."
@@ -1672,19 +1716,20 @@ def hitung_perbandingan_skenario_fase(
             override_tipe=override_tipe,
             override_siklus_manual=override_siklus_manual,
         )
-        df_f = res_f["df_apill"]
-        max_dj_f = round(float(df_f["DJ"].max()), 3) if not df_f.empty else 0.0
-        max_pa_f = round(float(df_f["PA (m)"].max()), 1) if not df_f.empty else 0.0
-        rkh_avg_f = round(float(df_f["RKH"].mean()), 3) if not df_f.empty else 0.0
-        nkh_sum_f = round(float(df_f["NKH (smp)"].sum()), 1) if not df_f.empty else 0.0
-        tundaan_avg_f = round(float(df_f["Tundaan (s/smp)"].mean()), 2) if not df_f.empty else 0.0
-        los_worst_f = str(df_f["LOS"].max()) if not df_f.empty else "A"
+        res_f_d = aman_dict(res_f)
+        df_f = res_f_d.get("df_apill") if isinstance(res_f_d.get("df_apill"), pd.DataFrame) else pd.DataFrame()
+        max_dj_f = round(aman_float(df_f["DJ"].max() if (not df_f.empty and "DJ" in df_f.columns) else 0.0, 0.0, min_val=0.0), 3)
+        max_pa_f = round(aman_float(df_f["PA (m)"].max() if (not df_f.empty and "PA (m)" in df_f.columns) else 0.0, 0.0, min_val=0.0), 1)
+        rkh_avg_f = round(aman_float(df_f["RKH"].mean() if (not df_f.empty and "RKH" in df_f.columns) else 0.0, 0.0, min_val=0.0), 3)
+        nkh_sum_f = round(aman_float(df_f["NKH (smp)"].sum() if (not df_f.empty and "NKH (smp)" in df_f.columns) else 0.0, 0.0, min_val=0.0), 1)
+        tundaan_avg_f = round(aman_float(df_f["Tundaan (s/smp)"].mean() if (not df_f.empty and "Tundaan (s/smp)" in df_f.columns) else 0.0, 0.0, min_val=0.0), 2)
+        los_worst_f = str(df_f["LOS"].max()) if (not df_f.empty and "LOS" in df_f.columns and not df_f["LOS"].dropna().empty) else ("F" if max_dj_f >= 1.0 else "A")
 
         rows_band_fase.append({
             "Pengaturan Fase": f"{f_opt} Fase",
-            "WHH (s)": round(res_f["w_HH"], 1),
-            "RAS": round(res_f["ras"], 3),
-            "Siklus Webster s (s)": round(res_f["s_terpilih"], 1),
+            "WHH (s)": round(aman_float(res_f_d.get("w_HH"), 0.0, min_val=0.0), 1),
+            "RAS": round(aman_float(res_f_d.get("ras"), 0.0, min_val=0.0), 3),
+            "Siklus Webster s (s)": round(aman_float(res_f_d.get("s_terpilih"), 60.0, min_val=0.0), 1),
             "Max DJ": max_dj_f,
             "Max PA (m)": max_pa_f,
             "RKH Rata-rata": rkh_avg_f,
@@ -2954,6 +2999,201 @@ else:
 
     simpan_state_ke_dataset_aktif()
 
+    
+ARAH_PERGERAKAN_BAWAAN = ["Mayor -> Minor", "Minor -> Mayor", "Lurus / Belok"]
+KATEGORI_KEND = ["MP", "KB", "SM", "KTB"]
+
+
+def buat_df_arah_kosong(jml_interval: int = 4, durasi_menit: int = 15, skala: float = 0.0) -> pd.DataFrame:
+    jml_i = max(1, min(24, int(round(aman_float(jml_interval, 4, min_val=1, max_val=24)))))
+    dur_m = max(1, int(round(aman_float(durasi_menit, 15, min_val=1, max_val=60))))
+    rows = []
+    for idx_i in range(jml_i):
+        m0 = idx_i * dur_m
+        m1 = (idx_i + 1) * dur_m
+        rows.append({
+            "Interval Waktu": f"Interval {idx_i + 1} ({m0:02d}–{m1:02d} mnt)",
+            "MP (kend)": max(0, int(round(skala * 120))),
+            "KB (kend)": max(0, int(round(skala * 10))),
+            "SM (kend)": max(0, int(round(skala * 300))),
+            "KTB (kend)": 0,
+        })
+    return pd.DataFrame(rows)
+
+
+def pastikan_struktur_lengan_arah(ds_obj: dict, pendekat_aktif: list, jml_interval: int, durasi_menit: int, interval_data_fallback: dict = None) -> dict:
+    ds_d = aman_dict(ds_obj)
+    jml_i = max(1, min(24, int(round(aman_float(jml_interval, 4, min_val=1, max_val=24)))))
+    dur_m = max(1, int(round(aman_float(durasi_menit, 15, min_val=1, max_val=60))))
+    fb_int = aman_dict(interval_data_fallback)
+
+    raw_la = ds_d.get("lengan_arah")
+    la_out = {}
+
+    for p in SEMUA_PENDEKAT:
+        arah_map = {}
+        existing_p = raw_la.get(p) if isinstance(raw_la, dict) and isinstance(raw_la.get(p), dict) else None
+        if existing_p:
+            for nama_arah, df_or_list in existing_p.items():
+                arah_clean = str(nama_arah or "").strip()
+                if not arah_clean:
+                    continue
+                if isinstance(df_or_list, pd.DataFrame):
+                    df_a = df_or_list.copy()
+                elif isinstance(df_or_list, list):
+                    df_a = pd.DataFrame(df_or_list)
+                else:
+                    df_a = buat_df_arah_kosong(jml_i, dur_m, skala=0.0)
+
+                rows_norm = []
+                for idx_i in range(jml_i):
+                    m0 = idx_i * dur_m
+                    m1 = (idx_i + 1) * dur_m
+                    lbl_def = f"Interval {idx_i + 1} ({m0:02d}–{m1:02d} mnt)"
+                    if idx_i < len(df_a):
+                        r_src = df_a.iloc[idx_i]
+                        lbl_val = str(r_src.get("Interval Waktu", lbl_def) or lbl_def)
+                        mp_v = max(0, int(round(aman_float(r_src.get("MP (kend)", r_src.get("MP", 0)), 0.0, min_val=0.0))))
+                        kb_v = max(0, int(round(aman_float(r_src.get("KB (kend)", r_src.get("KB", 0)), 0.0, min_val=0.0))))
+                        sm_v = max(0, int(round(aman_float(r_src.get("SM (kend)", r_src.get("SM", 0)), 0.0, min_val=0.0))))
+                        ktb_v = max(0, int(round(aman_float(r_src.get("KTB (kend)", r_src.get("KTB", 0)), 0.0, min_val=0.0))))
+                    else:
+                        lbl_val = lbl_def
+                        mp_v = kb_v = sm_v = ktb_v = 0
+                    rows_norm.append({
+                        "Interval Waktu": lbl_val,
+                        "MP (kend)": mp_v,
+                        "KB (kend)": kb_v,
+                        "SM (kend)": sm_v,
+                        "KTB (kend)": ktb_v,
+                    })
+                arah_map[arah_clean] = pd.DataFrame(rows_norm)
+        else:
+            list_fb = fb_int.get(p, []) if isinstance(fb_int.get(p), list) else []
+            n_arah_def = len(ARAH_PERGERAKAN_BAWAAN)
+            for idx_a, nama_arah in enumerate(ARAH_PERGERAKAN_BAWAAN):
+                bobot = (0.55 if idx_a == 0 else (0.30 if idx_a == 1 else 0.15)) if p in pendekat_aktif else 0.0
+                rows_a = []
+                for idx_i in range(jml_i):
+                    m0 = idx_i * dur_m
+                    m1 = (idx_i + 1) * dur_m
+                    b_src = list_fb[idx_i] if idx_i < len(list_fb) and isinstance(list_fb[idx_i], dict) else {}
+                    mp_tot = aman_float(b_src.get("MP", 0), 0.0, min_val=0.0)
+                    kb_tot = aman_float(b_src.get("KB", 0), 0.0, min_val=0.0)
+                    sm_tot = aman_float(b_src.get("SM", 0), 0.0, min_val=0.0)
+                    ktb_tot = aman_float(b_src.get("KTB", 0), 0.0, min_val=0.0)
+
+                    if idx_a < n_arah_def - 1:
+                        mp_v = max(0, int(round(mp_tot * bobot)))
+                        kb_v = max(0, int(round(kb_tot * bobot)))
+                        sm_v = max(0, int(round(sm_tot * bobot)))
+                        ktb_v = max(0, int(round(ktb_tot * bobot)))
+                    else:
+                        prev_mp = sum(max(0, int(round(mp_tot * (0.55 if j == 0 else 0.30)))) for j in range(n_arah_def - 1))
+                        prev_kb = sum(max(0, int(round(kb_tot * (0.55 if j == 0 else 0.30)))) for j in range(n_arah_def - 1))
+                        prev_sm = sum(max(0, int(round(sm_tot * (0.55 if j == 0 else 0.30)))) for j in range(n_arah_def - 1))
+                        prev_ktb = sum(max(0, int(round(ktb_tot * (0.55 if j == 0 else 0.30)))) for j in range(n_arah_def - 1))
+                        mp_v = max(0, int(round(mp_tot)) - prev_mp)
+                        kb_v = max(0, int(round(kb_tot)) - prev_kb)
+                        sm_v = max(0, int(round(sm_tot)) - prev_sm)
+                        ktb_v = max(0, int(round(ktb_tot)) - prev_ktb)
+
+                    rows_a.append({
+                        "Interval Waktu": f"Interval {idx_i + 1} ({m0:02d}–{m1:02d} mnt)",
+                        "MP (kend)": mp_v,
+                        "KB (kend)": kb_v,
+                        "SM (kend)": sm_v,
+                        "KTB (kend)": ktb_v,
+                    })
+                arah_map[nama_arah] = pd.DataFrame(rows_a)
+
+        la_out[p] = arah_map
+
+    ds_d["lengan_arah"] = la_out
+    return la_out
+
+
+def agregasi_lengan_arah_ke_interval(lengan_arah_map: dict, jml_interval: int, durasi_menit: int) -> dict:
+    jml_i = max(1, min(24, int(round(aman_float(jml_interval, 4, min_val=1, max_val=24)))))
+    dur_m = max(1, int(round(aman_float(durasi_menit, 15, min_val=1, max_val=60))))
+    la_d = aman_dict(lengan_arah_map)
+    interval_out = {}
+
+    for p in SEMUA_PENDEKAT:
+        arah_d = aman_dict(la_d.get(p))
+        baris_p = []
+        for idx_i in range(jml_i):
+            s_mp = s_kb = s_sm = s_ktb = 0
+            for _, df_a in arah_d.items():
+                if isinstance(df_a, pd.DataFrame) and idx_i < len(df_a):
+                    r_a = df_a.iloc[idx_i]
+                    s_mp += max(0, int(round(aman_float(r_a.get("MP (kend)", r_a.get("MP", 0)), 0.0, min_val=0.0))))
+                    s_kb += max(0, int(round(aman_float(r_a.get("KB (kend)", r_a.get("KB", 0)), 0.0, min_val=0.0))))
+                    s_sm += max(0, int(round(aman_float(r_a.get("SM (kend)", r_a.get("SM", 0)), 0.0, min_val=0.0))))
+                    s_ktb += max(0, int(round(aman_float(r_a.get("KTB (kend)", r_a.get("KTB", 0)), 0.0, min_val=0.0))))
+            baris_p.append({"MP": s_mp, "KB": s_kb, "SM": s_sm, "KTB": s_ktb})
+        interval_out[p] = baris_p
+    return interval_out
+
+
+def buat_tabel_rekap_lengan_arah(lengan_arah_map: dict, data_input_map: dict, emp_map: dict, pendekat_aktif: list) -> tuple[pd.DataFrame, pd.DataFrame]:
+    la_d = aman_dict(lengan_arah_map)
+    emp_d = aman_dict(emp_map)
+    rows_arah = []
+
+    for p in pendekat_aktif:
+        arah_d = aman_dict(la_d.get(p))
+        d_p = aman_dict(data_input_map.get(p))
+        tipe_p = "O" if str(d_p.get("tipe", "P")).upper() == "O" else "P"
+        emp_p = aman_dict(emp_d.get(p)) or get_emp_pkji(tipe_p)
+        e_mp = aman_float(emp_p.get("MP"), get_emp_pkji(tipe_p)["MP"], min_val=0.0)
+        e_kb = aman_float(emp_p.get("KB"), get_emp_pkji(tipe_p)["KB"], min_val=0.0)
+        e_sm = aman_float(emp_p.get("SM"), get_emp_pkji(tipe_p)["SM"], min_val=0.0)
+        e_ktb = aman_float(emp_p.get("KTB"), get_emp_pkji(tipe_p)["KTB"], min_val=0.0)
+
+        for nama_arah, df_a in arah_d.items():
+            if isinstance(df_a, pd.DataFrame) and not df_a.empty:
+                v_mp = float(pd.to_numeric(df_a.get("MP (kend)", pd.Series(dtype=float)), errors="coerce").fillna(0.0).sum())
+                v_kb = float(pd.to_numeric(df_a.get("KB (kend)", pd.Series(dtype=float)), errors="coerce").fillna(0.0).sum())
+                v_sm = float(pd.to_numeric(df_a.get("SM (kend)", pd.Series(dtype=float)), errors="coerce").fillna(0.0).sum())
+                v_ktb = float(pd.to_numeric(df_a.get("KTB (kend)", pd.Series(dtype=float)), errors="coerce").fillna(0.0).sum())
+            else:
+                v_mp = v_kb = v_sm = v_ktb = 0.0
+
+            tot_kend = v_mp + v_kb + v_sm + v_ktb
+            tot_smp = (v_mp * e_mp) + (v_kb * e_kb) + (v_sm * e_sm) + (v_ktb * e_ktb)
+
+            rows_arah.append({
+                "Pendekat": p,
+                "Arah Pergerakan": str(nama_arah),
+                "MP (kend)": round(v_mp, 0),
+                "KB (kend)": round(v_kb, 0),
+                "SM (kend)": round(v_sm, 0),
+                "KTB (kend)": round(v_ktb, 0),
+                "Total Kend": round(tot_kend, 0),
+                "Total SMP": round(tot_smp, 2),
+            })
+
+    df_arah = pd.DataFrame(rows_arah)
+    if df_arah.empty:
+        return df_arah, pd.DataFrame(columns=["Pendekat", "Jumlah Arah", "MP (kend)", "KB (kend)", "SM (kend)", "KTB (kend)", "Total Kend", "Total SMP"])
+
+    df_lengan = (
+        df_arah.groupby("Pendekat", as_index=False, sort=False)
+        .agg({
+            "Arah Pergerakan": "count",
+            "MP (kend)": "sum",
+            "KB (kend)": "sum",
+            "SM (kend)": "sum",
+            "KTB (kend)": "sum",
+            "Total Kend": "sum",
+            "Total SMP": "sum",
+        })
+        .rename(columns={"Arah Pergerakan": "Jumlah Arah"})
+    )
+    return df_arah, df_lengan
+
+
     # ==========================================================
     # MODE 1: MULTI-DATASET, TEMPLATE/UPLOAD, INTERVAL & KONVERSI SMP
     # ==========================================================
@@ -3403,21 +3643,36 @@ else:
             st.rerun()
 
         # ----------------------------------------------------------
-        # 3. INPUT VOLUME KENDARAAN PER INTERVAL WAKTU
+        # 3. INPUT VOLUME PER LENGAN & ARAH PERGERAKAN (MULTI-TABEL)
         # ----------------------------------------------------------
-        st.markdown("#### 3. Input Volume Kendaraan per Interval Waktu (kend/interval)")
+        st.markdown("#### 3. Input Volume Kendaraan per Lengan / Pendekat & Arah Pergerakan")
+        st.caption(
+            "Setiap lengan simpang memiliki beberapa tabel terpisah berdasarkan arah pergerakan (misalnya `Mayor -> Minor`, "
+            "`Minor -> Mayor`, `Lurus / Belok`, atau arah kustom yang dapat ditambah/dihapus). Seluruh arah otomatis diagregasi ke pendekat aktif."
+        )
+
+        lengan_arah_aktif = pastikan_struktur_lengan_arah(
+            ds_aktif_obj,
+            pendekat_aktif_list,
+            jml_interval_baru,
+            durasi_menit_baru,
+            interval_data_fallback=st.session_state.interval_data,
+        )
 
         tabs_pendekat = st.tabs([
-            f"📍 Pendekat {p}" + (f" ({st.session_state.keterangan_pendekat[p]})" if st.session_state.keterangan_pendekat.get(p, "").strip() else "")
+            f"📍 Lengan {p}" + (f" ({st.session_state.keterangan_pendekat[p]})" if st.session_state.keterangan_pendekat.get(p, "").strip() else "")
             for p in pendekat_aktif_list
         ])
+
+        berubah_lengan_arah = False
+        ds_token_safe = "".join(ch if ch.isalnum() else "_" for ch in str(st.session_state.dataset_aktif))
 
         for idx_tab, p in enumerate(pendekat_aktif_list):
             with tabs_pendekat[idx_tab]:
                 c_p1, c_p2 = st.columns([2.5, 1.5])
                 with c_p1:
                     ket_m1_val = st.text_input(
-                        f"Keterangan Lokasi / Asal Arah Pendekat {p} (Opsional)",
+                        f"Keterangan Lokasi / Asal Arah Lengan {p} (Opsional)",
                         value=st.session_state.keterangan_pendekat.get(p, ""),
                         placeholder="Contoh: Arah dari Pakelan",
                         key=f"ket_m1_{p}"
@@ -3434,53 +3689,88 @@ else:
                         f"SM={emp_p_aktif['SM']:.2f}, KTB={emp_p_aktif['KTB']:.2f}"
                     )
 
-                rows_edit = []
-                for idx_i in range(jml_interval_baru):
-                    m_awal = idx_i * durasi_menit_baru
-                    m_akhir = (idx_i + 1) * durasi_menit_baru
-                    item_i = st.session_state.interval_data[p][idx_i]
-                    rows_edit.append({
-                        "Interval Waktu": f"Interval {idx_i + 1} ({m_awal:02d}–{m_akhir:02d} mnt)",
-                        "MP (kend)": int(round(parse_angka_aman(item_i.get("MP", 0), 0.0, min_val=0.0))),
-                        "KB (kend)": int(round(parse_angka_aman(item_i.get("KB", 0), 0.0, min_val=0.0))),
-                        "SM (kend)": int(round(parse_angka_aman(item_i.get("SM", 0), 0.0, min_val=0.0))),
-                        "KTB (kend)": int(round(parse_angka_aman(item_i.get("KTB", 0), 0.0, min_val=0.0))),
-                    })
+                arah_p_dict = lengan_arah_aktif.setdefault(p, {})
+                c_add_a, c_del_a = st.columns([2.2, 1.8])
+                with c_add_a:
+                    nama_arah_baru = st.text_input(
+                        f"Tambah Arah Pergerakan Baru [{p}]",
+                        value="",
+                        placeholder="Contoh: Belok Kanan / Sub-Titik B",
+                        key=f"inp_arah_baru_{ds_token_safe}_{p}"
+                    )
+                    if st.button(f"➕ Tambah Tabel Arah [{p}]", key=f"btn_arah_baru_{ds_token_safe}_{p}", use_container_width=True):
+                        bersih_a = str(nama_arah_baru or "").strip()
+                        if bersih_a and bersih_a not in arah_p_dict:
+                            arah_p_dict[bersih_a] = buat_df_arah_kosong(jml_interval_baru, durasi_menit_baru, skala=0.0)
+                            berubah_lengan_arah = True
+                with c_del_a:
+                    daftar_arah_p = list(arah_p_dict.keys())
+                    arah_hapus_sel = st.selectbox(
+                        f"Pilih Arah untuk Dihapus [{p}]",
+                        daftar_arah_p if daftar_arah_p else ["-"],
+                        key=f"sel_arah_hapus_{ds_token_safe}_{p}"
+                    )
+                    if st.button(
+                        f"🗑️ Hapus Arah [{p}]",
+                        key=f"btn_arah_hapus_{ds_token_safe}_{p}",
+                        disabled=(len(daftar_arah_p) <= 1),
+                        use_container_width=True
+                    ):
+                        if len(daftar_arah_p) > 1 and arah_hapus_sel in arah_p_dict:
+                            arah_p_dict.pop(arah_hapus_sel, None)
+                            berubah_lengan_arah = True
 
-                df_edit_input = pd.DataFrame(rows_edit)
-                edited_df = st.data_editor(
-                    df_edit_input,
-                    key=f"editor_interval_{st.session_state.dataset_aktif}_{p}_{durasi_menit_baru}_{jml_interval_baru}_{st.session_state.tema_gelap}",
-                    use_container_width=True,
-                    hide_index=True,
-                    disabled=["Interval Waktu"],
-                    column_config={
-                        "Interval Waktu": st.column_config.TextColumn("Rentang Interval", width="medium"),
-                        "MP (kend)": st.column_config.NumberColumn("MP (kend)", min_value=0, step=1, format="%d"),
-                        "KB (kend)": st.column_config.NumberColumn("KB (kend)", min_value=0, step=1, format="%d"),
-                        "SM (kend)": st.column_config.NumberColumn("SM (kend)", min_value=0, step=1, format="%d"),
-                        "KTB (kend)": st.column_config.NumberColumn("KTB (kend)", min_value=0, step=1, format="%d"),
-                    }
-                )
+                for idx_a, nama_arah in enumerate(list(arah_p_dict.keys())):
+                    df_arah_cur = arah_p_dict[nama_arah]
+                    if not isinstance(df_arah_cur, pd.DataFrame) or df_arah_cur.empty:
+                        df_arah_cur = buat_df_arah_kosong(jml_interval_baru, durasi_menit_baru, skala=0.0)
+                        arah_p_dict[nama_arah] = df_arah_cur
 
-                berubah_tabel = False
-                for idx_i in range(jml_interval_baru):
-                    baru_row = {
-                        "MP": int(round(parse_angka_aman(edited_df.iloc[idx_i]["MP (kend)"], 0.0, min_val=0.0))),
-                        "KB": int(round(parse_angka_aman(edited_df.iloc[idx_i]["KB (kend)"], 0.0, min_val=0.0))),
-                        "SM": int(round(parse_angka_aman(edited_df.iloc[idx_i]["SM (kend)"], 0.0, min_val=0.0))),
-                        "KTB": int(round(parse_angka_aman(edited_df.iloc[idx_i]["KTB (kend)"], 0.0, min_val=0.0))),
-                    }
-                    if st.session_state.interval_data[p][idx_i] != baru_row:
-                        st.session_state.interval_data[p][idx_i] = baru_row
-                        berubah_tabel = True
+                    st.markdown(f"**Tabel Arah: {html_lib.escape(nama_arah)}** (Lengan {html_lib.escape(p)})")
+                    edited_arah_df = st.data_editor(
+                        df_arah_cur,
+                        key=f"editor_arah_{ds_token_safe}_{p}_{idx_a}_{durasi_menit_baru}_{jml_interval_baru}_{st.session_state.tema_gelap}",
+                        use_container_width=True,
+                        hide_index=True,
+                        disabled=["Interval Waktu"],
+                        column_config={
+                            "Interval Waktu": st.column_config.TextColumn("Rentang Interval", width="medium"),
+                            "MP (kend)": st.column_config.NumberColumn("MP (kend)", min_value=0, step=1, format="%d"),
+                            "KB (kend)": st.column_config.NumberColumn("KB (kend)", min_value=0, step=1, format="%d"),
+                            "SM (kend)": st.column_config.NumberColumn("SM (kend)", min_value=0, step=1, format="%d"),
+                            "KTB (kend)": st.column_config.NumberColumn("KTB (kend)", min_value=0, step=1, format="%d"),
+                        }
+                    )
 
-                if berubah_tabel:
-                    simpan_state_ke_dataset_aktif()
-                    st.rerun()
+                    rows_update = []
+                    for idx_i in range(min(jml_interval_baru, len(edited_arah_df))):
+                        m_awal = idx_i * durasi_menit_baru
+                        m_akhir = (idx_i + 1) * durasi_menit_baru
+                        r_ed = edited_arah_df.iloc[idx_i]
+                        baru_baris = {
+                            "Interval Waktu": f"Interval {idx_i + 1} ({m_awal:02d}–{m_akhir:02d} mnt)",
+                            "MP (kend)": max(0, int(round(aman_float(r_ed.get("MP (kend)", 0), 0.0, min_val=0.0)))),
+                            "KB (kend)": max(0, int(round(aman_float(r_ed.get("KB (kend)", 0), 0.0, min_val=0.0)))),
+                            "SM (kend)": max(0, int(round(aman_float(r_ed.get("SM (kend)", 0), 0.0, min_val=0.0)))),
+                            "KTB (kend)": max(0, int(round(aman_float(r_ed.get("KTB (kend)", 0), 0.0, min_val=0.0)))),
+                        }
+                        rows_update.append(baru_baris)
 
-        if perlu_rerun_cfg:
+                    df_baru_arah = pd.DataFrame(rows_update)
+                    if not df_baru_arah.equals(df_arah_cur.reset_index(drop=True)):
+                        arah_p_dict[nama_arah] = df_baru_arah
+                        berubah_lengan_arah = True
+
+        # Sinkronkan agregasi multi-arah ke interval_data & dataset aktif
+        interval_agregat_baru = agregasi_lengan_arah_ke_interval(lengan_arah_aktif, jml_interval_baru, durasi_menit_baru)
+        for p_all in SEMUA_PENDEKAT:
+            st.session_state.interval_data[p_all] = interval_agregat_baru.get(p_all, [])
+        ds_aktif_obj["lengan_arah"] = lengan_arah_aktif
+
+        if berubah_lengan_arah or perlu_rerun_cfg:
             simpan_state_ke_dataset_aktif()
+            st.session_state.hasil_pertama_df = None
+            st.session_state.hasil_pertama_detail = None
             st.rerun()
 
         arus_m1_terbaru = hitung_agregasi_interval(
@@ -3500,6 +3790,24 @@ else:
                 "KTB": arus_m1_terbaru[p]["KTB"],
             })
             data_input_m1[p] = d_copy
+
+        df_rincian_arah, df_rekap_lengan = buat_tabel_rekap_lengan_arah(
+            lengan_arah_aktif, data_input_m1, custom_emp_map, pendekat_aktif_list
+        )
+        if not df_rekap_lengan.empty:
+            st.markdown("#### 3b. Rekap Gabungan Otomatis per Lengan / Pendekat")
+            render_tabel_cantik(
+                df_rekap_lengan,
+                format_cols={
+                    "MP (kend)": "{:,.0f}",
+                    "KB (kend)": "{:,.0f}",
+                    "SM (kend)": "{:,.0f}",
+                    "KTB (kend)": "{:,.0f}",
+                    "Total Kend": "{:,.0f}",
+                    "Total SMP": "{:,.2f}",
+                },
+                ket_pendekat_map=st.session_state.keterangan_pendekat
+            )
 
         st.markdown("#### 4. Tabel Rekapitulasi Total Interval & Konversi Satuan SMP")
         df_konversi = hitung_konversi_smp(data_input_m1, custom_emp_map, pendekat_aktif_list)
@@ -4077,24 +4385,45 @@ else:
         df_apill = apill_res["df_apill"]
         detail_apill = apill_res["detail_per_pendekat"]
 
+        apill_res_d = aman_dict(apill_res)
+        n_fase_res = max(1, int(round(aman_float(apill_res_d.get("n_fase"), n_fase_apill, min_val=1, max_val=8))))
+        whh_res = aman_float(apill_res_d.get("w_HH"), 0.0, min_val=0.0)
+        ras_res = aman_float(apill_res_d.get("ras"), 0.0, min_val=0.0)
+        s0_res = aman_float(apill_res_d.get("s0"), 60.0, min_val=0.0)
+        s_sel_res = aman_float(apill_res_d.get("s_terpilih"), 60.0, min_val=0.0)
+        gtot_res = aman_float(apill_res_d.get("hijau_efektif_total"), 0.0, min_val=0.0)
+        kritis_fase_d = aman_dict(apill_res_d.get("kritis_per_fase"))
+        wh_fase_d = aman_dict(apill_res_d.get("wh_per_fase"))
+        detail_apill_d = aman_dict(detail_apill)
+        dj_max_res = aman_float(df_apill["DJ"].max() if (isinstance(df_apill, pd.DataFrame) and not df_apill.empty and "DJ" in df_apill.columns) else 0.0, 0.0, min_val=0.0)
+        los_max_res = str(df_apill["LOS"].max()) if (isinstance(df_apill, pd.DataFrame) and not df_apill.empty and "LOS" in df_apill.columns and not df_apill["LOS"].dropna().empty) else ("F" if ras_res >= 0.95 or dj_max_res >= 1.0 else "A")
+        catatan_ras_res = str(apill_res_d.get("catatan_ras") or (
+            "RAS ≥ 0,95 (mendekati/melebihi kapasitas jenuh)." if ras_res >= 0.95 else "Evaluasi rasio arus simpang (RAS) aktif."
+        ))
+
         st.markdown("#### 2. Ringkasan Waktu Siklus, RAS & Alokasi Hijau Efektif per Fase")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Waktu Hilang Total (WHH)", f"{apill_res['w_HH']:.1f} s", f"{apill_res['n_fase']} fase")
-        m2.metric("Rasio Arus Simpang (RAS)", f"{apill_res['ras']:.3f}", f"s0 = {apill_res['s0']:.1f} s")
-        m3.metric("Waktu Siklus Terpilih (s)", f"{apill_res['s_terpilih']:.1f} s", f"g_tot = {apill_res['hijau_efektif_total']:.1f} s")
-        m4.metric("DJ Maks / LOS APILL", f"{df_apill['DJ'].max():.3f}", f"LOS {df_apill['LOS'].max()}")
+        m1.metric("Waktu Hilang Total (WHH)", f"{whh_res:.1f} s", f"{n_fase_res} fase")
+        m2.metric("Rasio Arus Simpang (RAS)", f"{ras_res:.3f}", f"s0 = {s0_res:.1f} s")
+        m3.metric("Waktu Siklus Terpilih (s)", f"{s_sel_res:.1f} s", f"g_tot = {gtot_res:.1f} s")
+        m4.metric("DJ Maks / LOS APILL", f"{dj_max_res:.3f}", f"LOS {los_max_res}")
 
-        st.info(apill_res["catatan_ras"])
+        st.info(catatan_ras_res)
 
         rows_fase_tbl = []
-        for f_idx in range(1, apill_res["n_fase"] + 1):
-            p_f = [p for p in pendekat_aktif_list if detail_apill[p]["fase"] == f_idx]
+        for f_idx in range(1, n_fase_res + 1):
+            p_f = [
+                p for p in pendekat_aktif_list
+                if int(round(aman_float(aman_dict(detail_apill_d.get(p)).get("fase"), 0))) == f_idx
+            ]
+            kritis_val = aman_float(kritis_fase_d.get(f_idx, kritis_fase_d.get(str(f_idx), 0.0)), 0.0, min_val=0.0)
+            wh_val = aman_float(wh_fase_d.get(f_idx, wh_fase_d.get(str(f_idx), 0.0)), 0.0, min_val=0.0)
             rows_fase_tbl.append({
                 "Fase": f"Fase {f_idx}",
-                "Pendekat pada Fase": ", ".join(format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline") for p in p_f) if p_f else "-",
-                "Pendekat Kritis": format_label_pendekat(apill_res["penentu_fase"].get(f_idx, "-"), st.session_state.keterangan_pendekat, mode="inline"),
-                "(Rq/J)_kritis": round(apill_res["kritis_per_fase"].get(f_idx, 0.0), 3),
-                "Waktu Hijau Efektif w_H (s)": round(apill_res["wh_per_fase"].get(f_idx, 0.0), 1),
+                "Pendekat pada Fase": ", ".join(aman_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline") for p in p_f) if p_f else "-",
+                "Pendekat Kritis": aman_penentu_fase_label(apill_res_d, f_idx, st.session_state.keterangan_pendekat),
+                "(Rq/J)_kritis": round(kritis_val, 3),
+                "Waktu Hijau Efektif w_H (s)": round(wh_val, 1),
             })
         render_tabel_cantik(
             pd.DataFrame(rows_fase_tbl),
