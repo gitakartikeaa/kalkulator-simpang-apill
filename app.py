@@ -19,7 +19,7 @@ st.set_page_config(
 )
 
 HISTORY_FILE = ".pkji_history.json"
-PENDEKAT_LIST = ["Utara", "Selatan", "Timur", "Barat"]
+SEMUA_PENDEKAT = ["Utara", "Selatan", "Timur", "Barat"]
 
 QUOTES_ANTI_BURNOUT = [
     "Sinyal hijau pasti datang setelah fase merah dan kuning—istirahat sebentar bukan berarti menyerah, tarik napas lalu lanjutkan satu langkah lagi.",
@@ -49,6 +49,29 @@ DEFAULT_INPUT = {
     "Barat": {"tipe": "P", "L": 6.0, "L_BKiJT": 0.0, "w_H": 25.0, "MP": 500, "KB": 30, "SM": 1400, "KTB": 0},
 }
 
+DEFAULT_INTERVAL_CFG = {
+    "pilihan_menit": "15 menit",
+    "menit_kustom": 15,
+    "jumlah_interval": 4,
+    "metode_agregasi": "Jumlahkan seluruh interval (Total 1 Jam / Periode)"
+}
+
+
+def buat_default_interval_data(jumlah_interval=4):
+    data = {}
+    for p in SEMUA_PENDEKAT:
+        base = DEFAULT_INPUT[p]
+        baris_list = []
+        for idx in range(jumlah_interval):
+            baris_list.append({
+                "MP": int(round(base["MP"] / jumlah_interval)),
+                "KB": int(round(base["KB"] / jumlah_interval)),
+                "SM": int(round(base["SM"] / jumlah_interval)),
+                "KTB": int(round(base["KTB"] / jumlah_interval)),
+            })
+        data[p] = baris_list
+    return data
+
 
 def muat_riwayat_disk():
     if os.path.exists(HISTORY_FILE):
@@ -73,6 +96,21 @@ def simpan_riwayat_disk(riwayat_list):
 def pilih_quote_berbeda(quote_saat_ini=None):
     kandidat = [q for q in QUOTES_ANTI_BURNOUT if q != quote_saat_ini] or QUOTES_ANTI_BURNOUT
     return random.choice(kandidat)
+
+
+def get_pendekat_aktif(tipe_simpang: str, lengan_nonaktif: str):
+    if tipe_simpang == "Simpang 3 Lengan":
+        return [p for p in SEMUA_PENDEKAT if p != lengan_nonaktif]
+    return list(SEMUA_PENDEKAT)
+
+
+def format_label_pendekat(arah: str, ket_map: dict, mode: str = "inline") -> str:
+    ket = str(ket_map.get(arah, "") or "").strip()
+    if not ket:
+        return arah
+    if mode == "newline":
+        return f"{arah}\n({ket})"
+    return f"{arah} — {ket}"
 
 
 # ==========================================
@@ -104,6 +142,18 @@ if "data_identitas" not in st.session_state:
     else:
         st.session_state.data_identitas = dict(DEFAULT_IDENTITAS)
 
+if "tipe_simpang" not in st.session_state:
+    st.session_state.tipe_simpang = last_snap.get("tipe_simpang", "Simpang 4 Lengan") if last_snap else "Simpang 4 Lengan"
+
+if "lengan_nonaktif" not in st.session_state:
+    st.session_state.lengan_nonaktif = last_snap.get("lengan_nonaktif", "Barat") if last_snap else "Barat"
+
+if "keterangan_pendekat" not in st.session_state:
+    ket_init = {p: "" for p in SEMUA_PENDEKAT}
+    if last_snap and "keterangan_pendekat" in last_snap:
+        ket_init.update(last_snap["keterangan_pendekat"])
+    st.session_state.keterangan_pendekat = ket_init
+
 if "sinyal_tersimpan" not in st.session_state:
     st.session_state.sinyal_tersimpan = (
         last_snap.get("sinyal", {"fase": 4, "w_MS": 3.0, "w_K": 3.0, "ukuran_kota": "1.0 - 3.0"})
@@ -113,13 +163,25 @@ if "sinyal_tersimpan" not in st.session_state:
 if "pendekat_tersimpan" not in st.session_state:
     if last_snap and "pendekat" in last_snap:
         p_init = {}
-        for p in PENDEKAT_LIST:
+        for p in SEMUA_PENDEKAT:
             base_p = dict(DEFAULT_INPUT[p])
             base_p.update(last_snap["pendekat"].get(p, {}))
             p_init[p] = base_p
         st.session_state.pendekat_tersimpan = p_init
     else:
-        st.session_state.pendekat_tersimpan = {p: dict(DEFAULT_INPUT[p]) for p in PENDEKAT_LIST}
+        st.session_state.pendekat_tersimpan = {p: dict(DEFAULT_INPUT[p]) for p in SEMUA_PENDEKAT}
+
+if "interval_cfg" not in st.session_state:
+    cfg_init = dict(DEFAULT_INTERVAL_CFG)
+    if last_snap and "interval_cfg" in last_snap:
+        cfg_init.update(last_snap["interval_cfg"])
+    st.session_state.interval_cfg = cfg_init
+
+if "interval_data" not in st.session_state:
+    if last_snap and "interval_data" in last_snap:
+        st.session_state.interval_data = last_snap["interval_data"]
+    else:
+        st.session_state.interval_data = buat_default_interval_data(st.session_state.interval_cfg["jumlah_interval"])
 
 if "emp_custom_tersimpan" not in st.session_state:
     st.session_state.emp_custom_tersimpan = (
@@ -474,11 +536,19 @@ def terapkan_tema(is_dark: bool):
             border-bottom: 1px solid {palet['border']};
             text-align: center;
             white-space: nowrap;
+            vertical-align: middle;
         }}
         table.pkji-table tbody td:first-child {{
             font-weight: 700;
             text-align: left;
             padding-left: 14px;
+        }}
+        .pendekat-sub {{
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: {palet['text_muted']} !important;
+            margin-top: 2px;
         }}
 
         span.badge {{
@@ -523,8 +593,9 @@ def render_kotak_hitungan(baris_list, baris_hasil_index=-1):
     st.markdown(f'<div class="calc-box">{"".join(items_html)}</div>', unsafe_allow_html=True)
 
 
-def render_tabel_cantik(df: pd.DataFrame, format_cols: dict = None):
+def render_tabel_cantik(df: pd.DataFrame, format_cols: dict = None, ket_pendekat_map: dict = None):
     format_cols = format_cols or {}
+    ket_pendekat_map = ket_pendekat_map or {}
     headers_html = "".join(f"<th>{html_lib.escape(str(col))}</th>" for col in df.columns)
 
     rows_html = []
@@ -534,7 +605,17 @@ def render_tabel_cantik(df: pd.DataFrame, format_cols: dict = None):
             val = row[col]
             col_str = str(col)
 
-            if col_str in ("LOS", "LOS Awal", "LOS Evaluasi") and str(val) in ("A", "B", "C", "D", "E", "F"):
+            if col_str == "Pendekat" and str(val) in SEMUA_PENDEKAT:
+                arah = str(val)
+                ket = str(ket_pendekat_map.get(arah, "") or "").strip()
+                if ket:
+                    cell_content = (
+                        f"<div>{html_lib.escape(arah)}</div>"
+                        f"<span class='pendekat-sub'>{html_lib.escape(ket)}</span>"
+                    )
+                else:
+                    cell_content = html_lib.escape(arah)
+            elif col_str in ("LOS", "LOS Awal", "LOS Evaluasi") and str(val) in ("A", "B", "C", "D", "E", "F"):
                 huruf = str(val)
                 cls = "badge-ok" if huruf in ("A", "B") else ("badge-warn" if huruf in ("C", "D") else "badge-bad")
                 cell_content = f'<span class="badge {cls}">{huruf}</span>'
@@ -568,6 +649,15 @@ def render_tabel_cantik(df: pd.DataFrame, format_cols: dict = None):
     st.markdown(tabel_html, unsafe_allow_html=True)
 
 
+def siapkan_df_excel_dengan_keterangan(df: pd.DataFrame, ket_map: dict) -> pd.DataFrame:
+    df_out = df.copy()
+    if "Pendekat" in df_out.columns:
+        df_out["Pendekat"] = df_out["Pendekat"].apply(
+            lambda x: format_label_pendekat(str(x), ket_map, mode="newline") if str(x) in SEMUA_PENDEKAT else x
+        )
+    return df_out
+
+
 # ==========================================
 # FUNGSI BANTUAN PERHITUNGAN PKJI
 # ==========================================
@@ -578,9 +668,53 @@ def get_emp_pkji(tipe_pendekat):
         return {"MP": 1.0, "KB": 1.3, "SM": 0.4, "KTB": 0.0}
 
 
-def hitung_konversi_smp(data_input, custom_emp_map):
+def hitung_agregasi_interval(
+    interval_data_dict: dict,
+    pendekat_aktif: list,
+    durasi_menit: int,
+    jumlah_interval: int,
+    metode_agregasi: str
+):
+    hasil_kend_jam = {}
+    total_menit_survei = max(1, durasi_menit * jumlah_interval)
+    faktor_ekspansi = 60.0 / total_menit_survei
+
+    for p in pendekat_aktif:
+        baris_list = interval_data_dict.get(p, [])[:jumlah_interval]
+        sum_mp = sum(int(b.get("MP", 0)) for b in baris_list)
+        sum_kb = sum(int(b.get("KB", 0)) for b in baris_list)
+        sum_sm = sum(int(b.get("SM", 0)) for b in baris_list)
+        sum_ktb = sum(int(b.get("KTB", 0)) for b in baris_list)
+
+        if "Ekspansi" in metode_agregasi:
+            hasil_kend_jam[p] = {
+                "MP": round(sum_mp * faktor_ekspansi, 2),
+                "KB": round(sum_kb * faktor_ekspansi, 2),
+                "SM": round(sum_sm * faktor_ekspansi, 2),
+                "KTB": round(sum_ktb * faktor_ekspansi, 2),
+                "raw_sum_MP": sum_mp,
+                "raw_sum_KB": sum_kb,
+                "raw_sum_SM": sum_sm,
+                "raw_sum_KTB": sum_ktb,
+            }
+        else:
+            hasil_kend_jam[p] = {
+                "MP": float(sum_mp),
+                "KB": float(sum_kb),
+                "SM": float(sum_sm),
+                "KTB": float(sum_ktb),
+                "raw_sum_MP": sum_mp,
+                "raw_sum_KB": sum_kb,
+                "raw_sum_SM": sum_sm,
+                "raw_sum_KTB": sum_ktb,
+            }
+    return hasil_kend_jam
+
+
+def hitung_konversi_smp(data_input, custom_emp_map, pendekat_aktif):
     rows = []
-    for p, d in data_input.items():
+    for p in pendekat_aktif:
+        d = data_input[p]
         emp = custom_emp_map[p]
         q_mp = d["MP"] * emp["MP"]
         q_kb = d["KB"] * emp["KB"]
@@ -591,6 +725,10 @@ def hitung_konversi_smp(data_input, custom_emp_map):
         rows.append({
             "Pendekat": p,
             "Tipe": d["tipe"],
+            "MP (kend/jam)": round(d["MP"], 1),
+            "KB (kend/jam)": round(d["KB"], 1),
+            "SM (kend/jam)": round(d["SM"], 1),
+            "KTB (kend/jam)": round(d["KTB"], 1),
             "eMP (MP/KB/SM/KTB)": f"{emp['MP']:.2f} / {emp['KB']:.2f} / {emp['SM']:.2f} / {emp['KTB']:.2f}",
             "MP (smp/jam)": round(q_mp, 2),
             "KB (smp/jam)": round(q_kb, 2),
@@ -604,6 +742,7 @@ def hitung_konversi_smp(data_input, custom_emp_map):
 def hitung_kinerja_lengkap(
     data_input,
     custom_emp_map,
+    pendekat_aktif,
     fase,
     w_MS,
     w_K,
@@ -616,18 +755,21 @@ def hitung_kinerja_lengkap(
 
     w_h_map = {}
     l_map = {}
-    for p, d in data_input.items():
+    for p in pendekat_aktif:
+        d = data_input[p]
         w_h_map[p] = override_wH.get(p, d["w_H"]) if override_wH else d["w_H"]
         l_map[p] = override_L.get(p, d["L"]) if override_L else d["L"]
 
     W_HH = fase * (w_MS + w_K)
-    total_wH = max(w_h_map.values()) * (fase / 2.0)
+    max_wh = max(w_h_map.values()) if w_h_map else 25.0
+    total_wH = max_wh * (fase / 2.0)
     c_s = total_wH + W_HH
 
     tabel_rows = []
     detail_per_pendekat = {}
 
-    for p, d in data_input.items():
+    for p in pendekat_aktif:
+        d = data_input[p]
         tipe = d["tipe"]
         emp = custom_emp_map[p]
         w_H = w_h_map[p]
@@ -786,15 +928,31 @@ def tampilkan_detail_rumus(nama_rumus, det):
         ])
 
 
-def catat_history(identitas_dict, sinyal_dict, pendekat_dict, emp_custom_dict):
+def catat_history(
+    identitas_dict,
+    sinyal_dict,
+    pendekat_dict,
+    emp_custom_dict,
+    tipe_simpang_val,
+    lengan_nonaktif_val,
+    ket_pendekat_dict,
+    interval_cfg_dict,
+    interval_data_dict
+):
     label_simpang = identitas_dict.get("nama_simpang") or "Simpang Tanpa Nama"
     label_waktu = datetime.now().strftime("%d/%m %H:%M")
+    kode_tipe = "3L" if tipe_simpang_val == "Simpang 3 Lengan" else "4L"
     snapshot = {
-        "label": f"{label_simpang} ({label_waktu})",
+        "label": f"[{kode_tipe}] {label_simpang} ({label_waktu})",
         "identitas": dict(identitas_dict),
+        "tipe_simpang": tipe_simpang_val,
+        "lengan_nonaktif": lengan_nonaktif_val,
+        "keterangan_pendekat": dict(ket_pendekat_dict),
         "sinyal": dict(sinyal_dict),
         "pendekat": {p: dict(d) for p, d in pendekat_dict.items()},
         "emp_custom": {p: dict(e) for p, e in emp_custom_dict.items()},
+        "interval_cfg": dict(interval_cfg_dict),
+        "interval_data": json.loads(json.dumps(interval_data_dict)),
         "last_quote": st.session_state.quote_sesi_ini
     }
     st.session_state.riwayat_penggunaan.append(snapshot)
@@ -808,12 +966,24 @@ def terapkan_snapshot(snap):
     st.session_state.data_identitas = id_new
     st.session_state.identitas_tersimpan = bool(id_new.get("nama_simpang"))
 
+    st.session_state.tipe_simpang = snap.get("tipe_simpang", "Simpang 4 Lengan")
+    st.session_state.lengan_nonaktif = snap.get("lengan_nonaktif", "Barat")
+    st.session_state["sb_tipe_simpang"] = st.session_state.tipe_simpang
+    st.session_state["sb_lengan_nonaktif"] = st.session_state.lengan_nonaktif
+
+    ket_new = {p: "" for p in SEMUA_PENDEKAT}
+    ket_new.update(snap.get("keterangan_pendekat", {}))
+    st.session_state.keterangan_pendekat = ket_new
+    for p in SEMUA_PENDEKAT:
+        st.session_state[f"ket_sb_{p}"] = ket_new[p]
+        st.session_state[f"ket_m1_{p}"] = ket_new[p]
+
     sinyal_new = {"fase": 4, "w_MS": 3.0, "w_K": 3.0, "ukuran_kota": "1.0 - 3.0"}
     sinyal_new.update(snap.get("sinyal", {}))
     st.session_state.sinyal_tersimpan = sinyal_new
 
     p_new = {}
-    for p in PENDEKAT_LIST:
+    for p in SEMUA_PENDEKAT:
         base = dict(DEFAULT_INPUT[p])
         base.update(snap.get("pendekat", {}).get(p, {}))
         p_new[p] = base
@@ -821,10 +991,20 @@ def terapkan_snapshot(snap):
         st.session_state[f"L_{p}"] = float(base["L"])
         st.session_state[f"bk_{p}"] = float(base["L_BKiJT"])
         st.session_state[f"wH_{p}"] = float(base["w_H"])
-        st.session_state[f"mp_{p}"] = int(base["MP"])
-        st.session_state[f"kb_{p}"] = int(base["KB"])
-        st.session_state[f"sm_{p}"] = int(base["SM"])
-        st.session_state[f"ktb_{p}"] = int(base["KTB"])
+    st.session_state.pendekat_tersimpan = p_new
+
+    cfg_new = dict(DEFAULT_INTERVAL_CFG)
+    cfg_new.update(snap.get("interval_cfg", {}))
+    st.session_state.interval_cfg = cfg_new
+    st.session_state["m1_pilihan_menit"] = cfg_new["pilihan_menit"]
+    st.session_state["m1_menit_kustom"] = int(cfg_new["menit_kustom"])
+    st.session_state["m1_jml_interval"] = int(cfg_new["jumlah_interval"])
+    st.session_state["m1_metode_agregasi"] = cfg_new["metode_agregasi"]
+
+    if "interval_data" in snap:
+        st.session_state.interval_data = json.loads(json.dumps(snap["interval_data"]))
+    else:
+        st.session_state.interval_data = buat_default_interval_data(cfg_new["jumlah_interval"])
 
     st.session_state["sb_fase"] = int(sinyal_new["fase"])
     st.session_state["sb_wms"] = float(sinyal_new["w_MS"])
@@ -936,7 +1116,12 @@ if not st.session_state.identitas_tersimpan:
                     st.session_state.data_identitas,
                     st.session_state.sinyal_tersimpan,
                     st.session_state.pendekat_tersimpan,
-                    st.session_state.emp_custom_tersimpan
+                    st.session_state.emp_custom_tersimpan,
+                    st.session_state.tipe_simpang,
+                    st.session_state.lengan_nonaktif,
+                    st.session_state.keterangan_pendekat,
+                    st.session_state.interval_cfg,
+                    st.session_state.interval_data
                 )
                 st.rerun()
 
@@ -966,7 +1151,7 @@ else:
             st.rerun()
 
     st.caption(
-        f"**Simpang:** {identitas['nama_simpang']} | "
+        f"**Simpang:** {identitas['nama_simpang']} ({st.session_state.tipe_simpang}) | "
         f"**Ruas Jalan:** {identitas['ruas_jalan']} | "
         f"**Kota:** {identitas['kota']} | "
         f"**Tanggal:** {tgl_tampil} | "
@@ -988,15 +1173,49 @@ else:
     st.divider()
 
     # ==========================================
-    # SIDEBAR - INPUT PARAMETER SIMPANG
+    # SIDEBAR - KONFIGURASI TIPE SIMPANG & PARAMETER
     # ==========================================
     st.sidebar.header("⚙️ Parameter Input Simpang")
 
+    # REVISI 3: Pemilihan Tipe Simpang Sesuai PKJI (3 Lengan / 4 Lengan)
+    st.sidebar.subheader("1. Tipe Simpang (PKJI)")
+    tipe_opsi = ["Simpang 4 Lengan", "Simpang 3 Lengan"]
+    tipe_idx = tipe_opsi.index(st.session_state.tipe_simpang) if st.session_state.tipe_simpang in tipe_opsi else 0
+    tipe_simpang_baru = st.sidebar.selectbox(
+        "Pilih Tipe Simpang",
+        tipe_opsi,
+        index=tipe_idx,
+        key="sb_tipe_simpang"
+    )
+
+    lengan_nonaktif_baru = st.session_state.lengan_nonaktif
+    if tipe_simpang_baru == "Simpang 3 Lengan":
+        nonaktif_idx = SEMUA_PENDEKAT.index(lengan_nonaktif_baru) if lengan_nonaktif_baru in SEMUA_PENDEKAT else 3
+        lengan_nonaktif_baru = st.sidebar.selectbox(
+            "Lengan Tidak Ada (Simpang-T)",
+            SEMUA_PENDEKAT,
+            index=nonaktif_idx,
+            key="sb_lengan_nonaktif",
+            help="Pilih arah lengan yang tidak tersedia pada Simpang 3 Lengan."
+        )
+
+    if (
+        tipe_simpang_baru != st.session_state.tipe_simpang
+        or lengan_nonaktif_baru != st.session_state.lengan_nonaktif
+    ):
+        st.session_state.tipe_simpang = tipe_simpang_baru
+        st.session_state.lengan_nonaktif = lengan_nonaktif_baru
+        st.session_state.hasil_pertama_df = None
+        st.session_state.hasil_pertama_detail = None
+
+    pendekat_aktif_list = get_pendekat_aktif(st.session_state.tipe_simpang, st.session_state.lengan_nonaktif)
+
+    # Informasi Sinyal & Kota
     sinyal_init = st.session_state.sinyal_tersimpan
     kota_opsi = ["> 3.0", "1.0 - 3.0", "0.5 - 1.0", "0.1 - 0.5", "< 0.1"]
     kota_idx = kota_opsi.index(sinyal_init.get("ukuran_kota", "1.0 - 3.0")) if sinyal_init.get("ukuran_kota", "1.0 - 3.0") in kota_opsi else 1
 
-    st.sidebar.subheader("1. Informasi Sinyal & Kota")
+    st.sidebar.subheader("2. Informasi Sinyal & Kota")
     fase = st.sidebar.number_input("Jumlah Fase", min_value=2, max_value=6, value=int(sinyal_init.get("fase", 4)), key="sb_fase")
     w_MS = st.sidebar.number_input("Waktu Merah Semua / Fase (detik)", min_value=1.0, value=float(sinyal_init.get("w_MS", 3.0)), step=0.5, key="sb_wms")
     w_K = st.sidebar.number_input("Waktu Kuning / Fase (detik)", min_value=1.0, value=float(sinyal_init.get("w_K", 3.0)), step=0.5, key="sb_wk")
@@ -1009,34 +1228,80 @@ else:
     f_uk_map = {"> 3.0": 1.05, "1.0 - 3.0": 1.00, "0.5 - 1.0": 0.94, "0.1 - 0.5": 0.88, "< 0.1": 0.82}
     F_UK = f_uk_map[ukuran_kota]
 
-    st.sidebar.subheader("2. Data Pendekat & Arus Mentah")
+    # Hitung agregasi arus dari data interval (REVISI 2) sebagai sumber utama arus kendaraan
+    cfg_aktif = st.session_state.interval_cfg
+    durasi_menit_aktif = (
+        int(cfg_aktif["menit_kustom"])
+        if cfg_aktif["pilihan_menit"] == "Kustom (menit)"
+        else int(cfg_aktif["pilihan_menit"].split()[0])
+    )
+    jml_interval_aktif = int(cfg_aktif["jumlah_interval"])
+    metode_agregasi_aktif = cfg_aktif["metode_agregasi"]
+
+    arus_teragregasi = hitung_agregasi_interval(
+        st.session_state.interval_data,
+        pendekat_aktif_list,
+        durasi_menit_aktif,
+        jml_interval_aktif,
+        metode_agregasi_aktif
+    )
+
+    # 3. Data Geometrik, Sinyal & Keterangan Pendekat Aktif
+    st.sidebar.subheader("3. Data Geometrik & Keterangan Pendekat")
     data_input = {}
 
-    for p in PENDEKAT_LIST:
+    for p in pendekat_aktif_list:
         p_init = st.session_state.pendekat_tersimpan.get(p, DEFAULT_INPUT[p])
-        with st.sidebar.expander(f"Pendekat {p}", expanded=False):
-            tipe = st.selectbox(f"Tipe Pendekat {p}", ["P", "O"], index=0 if p_init.get("tipe", "P") == "P" else 1, key=f"tipe_{p}", help="P = Terlindung, O = Terlawan")
+        ket_sekarang = st.session_state.keterangan_pendekat.get(p, "")
+        judul_exp = f"Pendekat {p}" + (f" ({ket_sekarang})" if ket_sekarang.strip() else "")
+
+        with st.sidebar.expander(judul_exp, expanded=False):
+            ket_sb = st.text_input(
+                f"Keterangan Arah / Lokasi [{p}] (Opsional)",
+                value=ket_sekarang,
+                placeholder="Contoh: Arah dari Pakelan",
+                key=f"ket_sb_{p}"
+            )
+            st.session_state.keterangan_pendekat[p] = ket_sb
+
+            tipe = st.selectbox(
+                f"Tipe Pendekat {p}",
+                ["P", "O"],
+                index=0 if p_init.get("tipe", "P") == "P" else 1,
+                key=f"tipe_{p}",
+                help="P = Terlindung, O = Terlawan"
+            )
             L = st.number_input(f"Lebar Pendekat L (m) [{p}]", min_value=2.0, value=float(p_init.get("L", DEFAULT_INPUT[p]["L"])), key=f"L_{p}")
             L_BKiJT = st.number_input(f"Lebar BKiJT (m) [{p}]", min_value=0.0, value=float(p_init.get("L_BKiJT", 0.0)), key=f"bk_{p}")
             w_H = st.number_input(f"Waktu Hijau w_H (detik) [{p}]", min_value=5.0, value=float(p_init.get("w_H", 25.0)), key=f"wH_{p}")
 
-            st.write("**Arus Lalu Lintas Mentah (kend/jam):**")
-            mp = st.number_input(f"Mobil Penumpang (MP) [{p}]", min_value=0, value=int(p_init.get("MP", DEFAULT_INPUT[p]["MP"])), key=f"mp_{p}")
-            kb = st.number_input(f"Kendaraan Berat (KB) [{p}]", min_value=0, value=int(p_init.get("KB", DEFAULT_INPUT[p]["KB"])), key=f"kb_{p}")
-            sm = st.number_input(f"Sepeda Motor (SM) [{p}]", min_value=0, value=int(p_init.get("SM", DEFAULT_INPUT[p]["SM"])), key=f"sm_{p}")
-            ktb = st.number_input(f"Kendaraan Tak Bermotor (KTB) [{p}]", min_value=0, value=int(p_init.get("KTB", 0)), key=f"ktb_{p}")
+            ag_p = arus_teragregasi[p]
+            st.caption(
+                f"Arus dari Interval Mode 1 ({jml_interval_aktif}×{durasi_menit_aktif} mnt): "
+                f"MP={ag_p['MP']:.0f}, KB={ag_p['KB']:.0f}, SM={ag_p['SM']:.0f}, KTB={ag_p['KTB']:.0f} kend/jam"
+            )
 
             data_input[p] = {
-                "tipe": tipe, "L": L, "L_BKiJT": L_BKiJT, "w_H": w_H,
-                "MP": mp, "KB": kb, "SM": sm, "KTB": ktb
+                "tipe": tipe,
+                "L": L,
+                "L_BKiJT": L_BKiJT,
+                "w_H": w_H,
+                "MP": ag_p["MP"],
+                "KB": ag_p["KB"],
+                "SM": ag_p["SM"],
+                "KTB": ag_p["KTB"]
             }
             st.session_state.pendekat_tersimpan[p] = dict(data_input[p])
 
-    st.sidebar.subheader("3. Custom eMP")
-    gunakan_emp_custom = st.sidebar.checkbox("Ubah nilai eMP secara mandiri (Custom)", value=bool(st.session_state.emp_custom_tersimpan), key="sb_emp_custom")
+    st.sidebar.subheader("4. Custom eMP")
+    gunakan_emp_custom = st.sidebar.checkbox(
+        "Ubah nilai eMP secara mandiri (Custom)",
+        value=bool(st.session_state.emp_custom_tersimpan),
+        key="sb_emp_custom"
+    )
     custom_emp_map = {}
 
-    for p in PENDEKAT_LIST:
+    for p in pendekat_aktif_list:
         default_emp = get_emp_pkji(data_input[p]["tipe"])
         saved_emp = st.session_state.emp_custom_tersimpan.get(p, default_emp)
         if gunakan_emp_custom:
@@ -1050,30 +1315,43 @@ else:
             custom_emp_map[p] = default_emp
 
     if gunakan_emp_custom:
-        st.session_state.emp_custom_tersimpan = {p: dict(custom_emp_map[p]) for p in PENDEKAT_LIST}
+        st.session_state.emp_custom_tersimpan = {p: dict(custom_emp_map[p]) for p in pendekat_aktif_list}
     else:
         st.session_state.emp_custom_tersimpan = {}
 
+    # Hitung kinerja utama untuk pendekat aktif
     df_awal, c_s_awal, w_hh_awal, detail_awal = hitung_kinerja_lengkap(
-        data_input, custom_emp_map, fase, w_MS, w_K, F_UK
+        data_input, custom_emp_map, pendekat_aktif_list, fase, w_MS, w_K, F_UK
     )
-    if st.session_state.hasil_pertama_df is None:
+    if (
+        st.session_state.hasil_pertama_df is None
+        or list(st.session_state.hasil_pertama_df["Pendekat"]) != pendekat_aktif_list
+    ):
         st.session_state.hasil_pertama_df = df_awal.copy()
         st.session_state.hasil_pertama_detail = detail_awal
 
-    df_konversi_global = hitung_konversi_smp(data_input, custom_emp_map)
+    df_konversi_global = hitung_konversi_smp(data_input, custom_emp_map, pendekat_aktif_list)
 
-    ev_wh_aktif = st.session_state.get("eval_wh_map", {p: float(data_input[p]["w_H"]) for p in PENDEKAT_LIST})
-    ev_l_aktif = st.session_state.get("eval_l_map", {p: float(data_input[p]["L"]) for p in PENDEKAT_LIST})
-    ev_bk_aktif = st.session_state.get("eval_bk_map", {p: float(data_input[p]["L_BKiJT"]) for p in PENDEKAT_LIST})
+    # Sinkronisasi data evaluasi Mode 3 untuk ekspor Excel
+    ev_wh_aktif = st.session_state.get("eval_wh_map", {p: float(data_input[p]["w_H"]) for p in SEMUA_PENDEKAT})
+    ev_l_aktif = st.session_state.get("eval_l_map", {p: float(data_input[p]["L"]) for p in SEMUA_PENDEKAT})
+    ev_bk_aktif = st.session_state.get("eval_bk_map", {p: float(data_input[p]["L_BKiJT"]) for p in SEMUA_PENDEKAT})
     data_eval_global = {}
-    for p in PENDEKAT_LIST:
+    for p in pendekat_aktif_list:
         sal = dict(data_input[p])
         sal["L_BKiJT"] = ev_bk_aktif.get(p, data_input[p]["L_BKiJT"])
         data_eval_global[p] = sal
+
     df_evaluasi_global, _, _, _ = hitung_kinerja_lengkap(
-        data_eval_global, custom_emp_map, fase, w_MS, w_K, F_UK,
-        override_wH=ev_wh_aktif, override_L=ev_l_aktif
+        data_eval_global,
+        custom_emp_map,
+        pendekat_aktif_list,
+        fase,
+        w_MS,
+        w_K,
+        F_UK,
+        override_wH={p: ev_wh_aktif.get(p, data_input[p]["w_H"]) for p in pendekat_aktif_list},
+        override_L={p: ev_l_aktif.get(p, data_input[p]["L"]) for p in pendekat_aktif_list}
     )
     df_pertama_global = st.session_state.hasil_pertama_df.copy()
     df_banding_global = pd.DataFrame({
@@ -1101,7 +1379,12 @@ else:
             st.session_state.data_identitas,
             st.session_state.sinyal_tersimpan,
             st.session_state.pendekat_tersimpan,
-            st.session_state.emp_custom_tersimpan
+            st.session_state.emp_custom_tersimpan,
+            st.session_state.tipe_simpang,
+            st.session_state.lengan_nonaktif,
+            st.session_state.keterangan_pendekat,
+            st.session_state.interval_cfg,
+            st.session_state.interval_data
         )
         st.sidebar.success("Data tersimpan ke history.")
 
@@ -1117,25 +1400,58 @@ else:
         st.sidebar.caption("Belum ada riwayat tersimpan.")
 
     st.sidebar.subheader("📥 Ekspor Excel (Mode 1, 2, 3)")
+    ket_map_aktif = st.session_state.keterangan_pendekat
+    daftar_pendekat_ket = ", ".join(
+        format_label_pendekat(p, ket_map_aktif, mode="inline") for p in pendekat_aktif_list
+    )
+
     df_id_sheet = pd.DataFrame({
         "Parameter": [
-            "Nama Simpang", "Ruas Jalan", "Kota / Kabupaten", "Tanggal Survei",
-            "Jam Survei", "Kondisi Cuaca", "Surveyor", "Ukuran Kota",
-            "Jumlah Fase", "Waktu Siklus Estimasi (s)"
+            "Nama Simpang", "Tipe Simpang", "Pendekat Aktif", "Ruas Jalan",
+            "Kota / Kabupaten", "Tanggal Survei", "Jam Survei", "Kondisi Cuaca",
+            "Surveyor", "Interval Survei", "Metode Agregasi Volume",
+            "Ukuran Kota", "Jumlah Fase", "Waktu Siklus Estimasi (s)"
         ],
         "Keterangan": [
-            identitas["nama_simpang"], identitas["ruas_jalan"], identitas["kota"],
-            tgl_tampil, identitas["jam_survei"], identitas["cuaca"],
-            identitas["surveyor"], ukuran_kota, fase, round(c_s_awal, 1)
+            identitas["nama_simpang"], st.session_state.tipe_simpang, daftar_pendekat_ket,
+            identitas["ruas_jalan"], identitas["kota"], tgl_tampil,
+            identitas["jam_survei"], identitas["cuaca"], identitas["surveyor"],
+            f"{jml_interval_aktif} interval × {durasi_menit_aktif} menit ({jml_interval_aktif * durasi_menit_aktif} menit)",
+            metode_agregasi_aktif, ukuran_kota, fase, round(c_s_awal, 1)
         ]
     })
+
+    # Rekap detail interval mentah untuk sheet Excel
+    rows_interval_excel = []
+    for p in pendekat_aktif_list:
+        label_p_xl = format_label_pendekat(p, ket_map_aktif, mode="newline")
+        baris_p = st.session_state.interval_data.get(p, [])[:jml_interval_aktif]
+        for idx_i, b_i in enumerate(baris_p):
+            m_awal = idx_i * durasi_menit_aktif
+            m_akhir = (idx_i + 1) * durasi_menit_aktif
+            rows_interval_excel.append({
+                "Pendekat": label_p_xl,
+                "Interval": f"Interval {idx_i + 1} ({m_awal:02d}-{m_akhir:02d} mnt)",
+                "MP (kend)": int(b_i.get("MP", 0)),
+                "KB (kend)": int(b_i.get("KB", 0)),
+                "SM (kend)": int(b_i.get("SM", 0)),
+                "KTB (kend)": int(b_i.get("KTB", 0)),
+            })
+    df_interval_excel = pd.DataFrame(rows_interval_excel)
 
     excel_buf = io.BytesIO()
     with pd.ExcelWriter(excel_buf, engine="openpyxl") as writer:
         df_id_sheet.to_excel(writer, sheet_name="Identitas Survei", index=False)
-        df_konversi_global.to_excel(writer, sheet_name="Mode 1 - Konversi SMP", index=False)
-        df_awal.to_excel(writer, sheet_name="Mode 2 - Kinerja Lengkap", index=False)
-        df_banding_global.to_excel(writer, sheet_name="Mode 3 - Evaluasi", index=False)
+        df_interval_excel.to_excel(writer, sheet_name="Mode 1 - Data Interval", index=False)
+        siapkan_df_excel_dengan_keterangan(df_konversi_global, ket_map_aktif).to_excel(
+            writer, sheet_name="Mode 1 - Konversi SMP", index=False
+        )
+        siapkan_df_excel_dengan_keterangan(df_awal, ket_map_aktif).to_excel(
+            writer, sheet_name="Mode 2 - Kinerja Lengkap", index=False
+        )
+        siapkan_df_excel_dengan_keterangan(df_banding_global, ket_map_aktif).to_excel(
+            writer, sheet_name="Mode 3 - Evaluasi", index=False
+        )
 
     st.sidebar.download_button(
         label="📊 Download Excel (.xlsx)",
@@ -1161,69 +1477,221 @@ else:
     }
 
     # ==========================================================
-    # MODE 1: INPUT HITUNGAN MENTAH SURVEI -> HASIL SATUAN SMP
+    # MODE 1: INPUT BERBASIS INTERVAL WAKTU -> KONVERSI SMP
     # ==========================================================
     if mode_pilihan == "Mode 1: Konversi ke SMP":
-        st.subheader("🔄 Mode 1 — Konversi Hitungan Mentah Survei ke Satuan SMP")
-        st.caption("Masukkan angka hitungan mentah per jenis kendaraan dari hasil survei lapangan untuk memperoleh tabel hasil dalam satuan smp/jam.")
+        st.subheader("🔄 Mode 1 — Input Interval Waktu & Konversi ke Satuan SMP")
+        st.caption(
+            f"Tipe aktif: **{st.session_state.tipe_simpang}** ({len(pendekat_aktif_list)} pendekat: {', '.join(pendekat_aktif_list)}). "
+            "Atur durasi interval pencatatan survei, isi volume kendaraan per interval, dan konversi otomatis ke satuan smp/jam."
+        )
 
-        col_m1_opt1, col_m1_opt2 = st.columns([2, 3])
-        with col_m1_opt1:
-            emp_custom_mode1 = st.checkbox("Ubah nilai eMP sendiri (Custom)", value=False, key="m1_emp_custom")
-        with col_m1_opt2:
-            if not emp_custom_mode1:
-                st.info("Nilai **eMP standar PKJI** aktif otomatis: **MP = 1,00**, **KB = 1,30**, **SM = 0,20** (Tipe **P**) atau **0,40** (Tipe **O**), **KTB = 0,00**.")
+        # 1. Pengaturan Interval Waktu & eMP
+        st.markdown("#### 1. Pengaturan Interval Waktu Survei & Faktor eMP")
+        c_int1, c_int2, c_int3, c_int4 = st.columns([1.4, 1.2, 1.3, 2.3])
+
+        opsi_menit = ["5 menit", "10 menit", "15 menit", "Kustom (menit)"]
+        idx_menit = opsi_menit.index(cfg_aktif["pilihan_menit"]) if cfg_aktif["pilihan_menit"] in opsi_menit else 2
+
+        with c_int1:
+            pilihan_menit_baru = st.selectbox(
+                "Durasi per Interval",
+                opsi_menit,
+                index=idx_menit,
+                key="m1_pilihan_menit"
+            )
+
+        with c_int2:
+            if pilihan_menit_baru == "Kustom (menit)":
+                menit_kustom_baru = st.number_input(
+                    "Interval Kustom (menit)",
+                    min_value=1,
+                    max_value=60,
+                    value=int(cfg_aktif.get("menit_kustom", 15)),
+                    step=1,
+                    key="m1_menit_kustom"
+                )
+                durasi_menit_baru = int(menit_kustom_baru)
             else:
-                st.warning("Mode **eMP Custom** aktif: sesuaikan faktor eMP pada tiap pendekat di bawah ini.")
+                durasi_menit_baru = int(pilihan_menit_baru.split()[0])
+                menit_kustom_baru = durasi_menit_baru
+                st.metric("Durasi Aktif", f"{durasi_menit_baru} menit")
 
-        st.markdown("#### 1. Input Angka Hitungan Mentah Lapangan (kend/jam)")
-        data_mentah_m1 = {}
-        emp_map_m1 = {}
+        with c_int3:
+            saran_jml = max(1, min(12, 60 // max(1, durasi_menit_baru)))
+            jml_awal = int(cfg_aktif.get("jumlah_interval", saran_jml))
+            jml_interval_baru = st.number_input(
+                "Jumlah Interval",
+                min_value=1,
+                max_value=12,
+                value=min(12, max(1, jml_awal)),
+                step=1,
+                key="m1_jml_interval",
+                help="Misal: 4 interval × 15 menit = 60 menit (1 jam)."
+            )
 
-        cols_m1 = st.columns(4)
-        for idx, p in enumerate(PENDEKAT_LIST):
-            with cols_m1[idx]:
-                st.markdown(f"**Pendekat {p}**")
-                tipe_m1 = st.selectbox(f"Tipe [{p}]", ["P", "O"], index=0 if data_input[p]["tipe"] == "P" else 1, key=f"m1_tipe_{p}")
-                mp_m1 = st.number_input(f"MP (kend/jam) [{p}]", min_value=0, value=int(data_input[p]["MP"]), step=10, key=f"m1_mp_{p}")
-                kb_m1 = st.number_input(f"KB (kend/jam) [{p}]", min_value=0, value=int(data_input[p]["KB"]), step=5, key=f"m1_kb_{p}")
-                sm_m1 = st.number_input(f"SM (kend/jam) [{p}]", min_value=0, value=int(data_input[p]["SM"]), step=10, key=f"m1_sm_{p}")
-                ktb_m1 = st.number_input(f"KTB (kend/jam) [{p}]", min_value=0, value=int(data_input[p]["KTB"]), step=5, key=f"m1_ktb_{p}")
+        opsi_agregasi = [
+            "Jumlahkan seluruh interval (Total 1 Jam / Periode)",
+            "Ekspansi ke 1 Jam Puncak (Rata-rata Interval × 60/durasi)"
+        ]
+        idx_ag = opsi_agregasi.index(cfg_aktif["metode_agregasi"]) if cfg_aktif["metode_agregasi"] in opsi_agregasi else 0
 
-                data_mentah_m1[p] = {"tipe": tipe_m1, "MP": mp_m1, "KB": kb_m1, "SM": sm_m1, "KTB": ktb_m1}
+        with c_int4:
+            metode_agregasi_baru = st.selectbox(
+                "Metode Agregasi Volume ke kend/jam",
+                opsi_agregasi,
+                index=idx_ag,
+                key="m1_metode_agregasi"
+            )
 
-                emp_bawaan = get_emp_pkji(tipe_m1)
-                if emp_custom_mode1:
-                    with st.expander(f"Atur eMP [{p}]", expanded=True):
-                        e_mp_1 = st.number_input(f"eMP [{p}]", min_value=0.0, value=float(emp_bawaan["MP"]), step=0.05, key=f"m1_emp_mp_{p}")
-                        e_kb_1 = st.number_input(f"eKB [{p}]", min_value=0.0, value=float(emp_bawaan["KB"]), step=0.05, key=f"m1_emp_kb_{p}")
-                        e_sm_1 = st.number_input(f"eSM [{p}]", min_value=0.0, value=float(emp_bawaan["SM"]), step=0.05, key=f"m1_emp_sm_{p}")
-                        e_ktb_1 = st.number_input(f"eKTB [{p}]", min_value=0.0, value=float(emp_bawaan["KTB"]), step=0.05, key=f"m1_emp_ktb_{p}")
-                        emp_map_m1[p] = {"MP": e_mp_1, "KB": e_kb_1, "SM": e_sm_1, "KTB": e_ktb_1}
-                else:
-                    emp_map_m1[p] = emp_bawaan
+        # Pastikan struktur interval_data cukup untuk jumlah_interval_baru di semua pendekat
+        for p in SEMUA_PENDEKAT:
+            list_p = st.session_state.interval_data.setdefault(p, [])
+            while len(list_p) < jml_interval_baru:
+                list_p.append({"MP": 0, "KB": 0, "SM": 0, "KTB": 0})
 
-        st.markdown("#### 2. Tabel Hasil Konversi Satuan SMP (smp/jam)")
-        df_konversi = hitung_konversi_smp(data_mentah_m1, emp_map_m1)
+        perlu_rerun_cfg = (
+            pilihan_menit_baru != cfg_aktif["pilihan_menit"]
+            or int(menit_kustom_baru) != int(cfg_aktif["menit_kustom"])
+            or int(jml_interval_baru) != int(cfg_aktif["jumlah_interval"])
+            or metode_agregasi_baru != cfg_aktif["metode_agregasi"]
+        )
+
+        st.session_state.interval_cfg = {
+            "pilihan_menit": pilihan_menit_baru,
+            "menit_kustom": int(menit_kustom_baru),
+            "jumlah_interval": int(jml_interval_baru),
+            "metode_agregasi": metode_agregasi_baru
+        }
+
+        total_durasi_menit = durasi_menit_baru * jml_interval_baru
+        st.info(
+            f"Rentang pencatatan aktif: **{jml_interval_baru} interval × {durasi_menit_baru} menit = {total_durasi_menit} menit**. "
+            "Perubahan angka pada tabel interval langsung teragregasi ke satuan `kend/jam` dan `smp/jam` untuk seluruh mode."
+        )
+
+        # 2. Input Data Volume Kendaraan per Interval & Keterangan Opsional Pendekat
+        st.markdown("#### 2. Input Volume Kendaraan per Interval Waktu (kend/interval)")
+
+        tabs_pendekat = st.tabs([
+            f"📍 Pendekat {p}" + (f" ({st.session_state.keterangan_pendekat[p]})" if st.session_state.keterangan_pendekat.get(p, "").strip() else "")
+            for p in pendekat_aktif_list
+        ])
+
+        for idx_tab, p in enumerate(pendekat_aktif_list):
+            with tabs_pendekat[idx_tab]:
+                c_p1, c_p2 = st.columns([2.5, 1.5])
+                with c_p1:
+                    ket_m1_val = st.text_input(
+                        f"Keterangan Lokasi / Asal Arah Pendekat {p} (Opsional)",
+                        value=st.session_state.keterangan_pendekat.get(p, ""),
+                        placeholder="Contoh: Arah dari Pakelan",
+                        key=f"ket_m1_{p}"
+                    )
+                    st.session_state.keterangan_pendekat[p] = ket_m1_val
+                with c_p2:
+                    st.markdown("")
+                    st.caption(
+                        f"Tipe Pendekat: **{data_input[p]['tipe']}** "
+                        f"({'Terlindung' if data_input[p]['tipe'] == 'P' else 'Terlawan'}) | "
+                        f"eMP: MP={custom_emp_map[p]['MP']:.2f}, KB={custom_emp_map[p]['KB']:.2f}, "
+                        f"SM={custom_emp_map[p]['SM']:.2f}, KTB={custom_emp_map[p]['KTB']:.2f}"
+                    )
+
+                # Buat DataFrame editable untuk interval pendekat p
+                rows_edit = []
+                for idx_i in range(jml_interval_baru):
+                    m_awal = idx_i * durasi_menit_baru
+                    m_akhir = (idx_i + 1) * durasi_menit_baru
+                    item_i = st.session_state.interval_data[p][idx_i]
+                    rows_edit.append({
+                        "Interval Waktu": f"Interval {idx_i + 1} ({m_awal:02d}–{m_akhir:02d} mnt)",
+                        "MP (kend)": int(item_i.get("MP", 0)),
+                        "KB (kend)": int(item_i.get("KB", 0)),
+                        "SM (kend)": int(item_i.get("SM", 0)),
+                        "KTB (kend)": int(item_i.get("KTB", 0)),
+                    })
+
+                df_edit_input = pd.DataFrame(rows_edit)
+                edited_df = st.data_editor(
+                    df_edit_input,
+                    key=f"editor_interval_{p}_{durasi_menit_baru}_{jml_interval_baru}",
+                    use_container_width=True,
+                    hide_index=True,
+                    disabled=["Interval Waktu"],
+                    column_config={
+                        "Interval Waktu": st.column_config.TextColumn("Rentang Interval", width="medium"),
+                        "MP (kend)": st.column_config.NumberColumn("MP (kend)", min_value=0, step=1, format="%d"),
+                        "KB (kend)": st.column_config.NumberColumn("KB (kend)", min_value=0, step=1, format="%d"),
+                        "SM (kend)": st.column_config.NumberColumn("SM (kend)", min_value=0, step=1, format="%d"),
+                        "KTB (kend)": st.column_config.NumberColumn("KTB (kend)", min_value=0, step=1, format="%d"),
+                    }
+                )
+
+                berubah_tabel = False
+                for idx_i in range(jml_interval_baru):
+                    baru_row = {
+                        "MP": int(edited_df.iloc[idx_i]["MP (kend)"]),
+                        "KB": int(edited_df.iloc[idx_i]["KB (kend)"]),
+                        "SM": int(edited_df.iloc[idx_i]["SM (kend)"]),
+                        "KTB": int(edited_df.iloc[idx_i]["KTB (kend)"]),
+                    }
+                    if st.session_state.interval_data[p][idx_i] != baru_row:
+                        st.session_state.interval_data[p][idx_i] = baru_row
+                        berubah_tabel = True
+
+                if berubah_tabel:
+                    st.rerun()
+
+        if perlu_rerun_cfg:
+            st.rerun()
+
+        # Hitung ulang agregasi & konversi SMP terbaru
+        arus_m1_terbaru = hitung_agregasi_interval(
+            st.session_state.interval_data,
+            pendekat_aktif_list,
+            durasi_menit_baru,
+            jml_interval_baru,
+            metode_agregasi_baru
+        )
+        data_input_m1 = {}
+        for p in pendekat_aktif_list:
+            d_copy = dict(data_input[p])
+            d_copy.update({
+                "MP": arus_m1_terbaru[p]["MP"],
+                "KB": arus_m1_terbaru[p]["KB"],
+                "SM": arus_m1_terbaru[p]["SM"],
+                "KTB": arus_m1_terbaru[p]["KTB"],
+            })
+            data_input_m1[p] = d_copy
+
+        st.markdown("#### 3. Tabel Rekapitulasi Agregasi & Konversi Satuan SMP (smp/jam)")
+        df_konversi = hitung_konversi_smp(data_input_m1, custom_emp_map, pendekat_aktif_list)
         render_tabel_cantik(
             df_konversi,
             format_cols={
+                "MP (kend/jam)": "{:,.1f}",
+                "KB (kend/jam)": "{:,.1f}",
+                "SM (kend/jam)": "{:,.1f}",
+                "KTB (kend/jam)": "{:,.1f}",
                 "MP (smp/jam)": "{:,.2f}",
                 "KB (smp/jam)": "{:,.2f}",
                 "SM (smp/jam)": "{:,.2f}",
                 "KTB (smp/jam)": "{:,.2f}",
                 "Total Arus Q (smp/jam)": "{:,.2f}"
-            }
+            },
+            ket_pendekat_map=st.session_state.keterangan_pendekat
         )
 
         total_all_smp = df_konversi["Total Arus Q (smp/jam)"].sum()
-        st.metric("Total Arus Lalu Lintas Seluruh Pendekat", f"{total_all_smp:,.2f} smp/jam")
+        st.metric("Total Arus Lalu Lintas Seluruh Pendekat Aktif", f"{total_all_smp:,.2f} smp/jam")
 
     # ==========================================================
     # MODE 2: PERHITUNGAN LENGKAP HINGGA LOS + RUMUS INTERAKTIF
     # ==========================================================
     elif mode_pilihan == "Mode 2: Perhitungan Lengkap & LOS":
         st.subheader("📊 Mode 2 — Tabel Perhitungan Kinerja Simpang Lengkap (Hingga LOS)")
+        st.caption(f"Menampilkan analisis kinerja untuk **{st.session_state.tipe_simpang}** ({len(pendekat_aktif_list)} pendekat aktif).")
 
         _, col_btn2 = st.columns([3, 1])
         with col_btn2:
@@ -1239,10 +1707,18 @@ else:
         k4.metric("LOS Terburuk", f"{df_awal['LOS'].max()}")
 
         st.markdown("### 📋 Tabel Rekapitulasi Perhitungan Simpang")
-        render_tabel_cantik(df_awal, format_cols=format_tabel_lengkap)
+        render_tabel_cantik(
+            df_awal,
+            format_cols=format_tabel_lengkap,
+            ket_pendekat_map=st.session_state.keterangan_pendekat
+        )
 
         st.markdown("### 📐 Cek Detail Rumus per Perhitungan (Klik Tombol Rumus)")
-        pendekat_aktif = st.selectbox("Pilih Pendekat untuk Melihat Substitusi Angka:", PENDEKAT_LIST)
+        pendekat_aktif_rumus = st.selectbox(
+            "Pilih Pendekat untuk Melihat Substitusi Angka:",
+            pendekat_aktif_list,
+            format_func=lambda p: format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline")
+        )
 
         daftar_rumus = [
             "Arus Lalu Lintas (Q)",
@@ -1263,12 +1739,17 @@ else:
                 if st.button(nama_r, key=f"btn_rumus_{idx}", use_container_width=True):
                     st.session_state.rumus_terpilih = nama_r
 
-        det_pilihan = dict(detail_awal[pendekat_aktif])
-        det_pilihan["pendekat_label"] = f"Pendekat {pendekat_aktif}"
+        det_pilihan = dict(detail_awal[pendekat_aktif_rumus])
+        det_pilihan["pendekat_label"] = f"Pendekat {format_label_pendekat(pendekat_aktif_rumus, st.session_state.keterangan_pendekat, mode='inline')}"
         tampilkan_detail_rumus(st.session_state.rumus_terpilih, det_pilihan)
 
         st.markdown("### 📈 Grafik Perbandingan Kinerja per Pendekat")
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
+        label_grafik = [
+            format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="newline")
+            for p in df_awal["Pendekat"]
+        ]
+
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.3))
         fig.patch.set_facecolor(palet_aktif["chart_bg"])
         for ax in (ax1, ax2):
             ax.set_facecolor(palet_aktif["chart_bg"])
@@ -1281,7 +1762,7 @@ else:
                 spine.set_color(palet_aktif["chart_grid"])
 
         colors = ["#EF4444" if x > 0.85 else palet_aktif["primary"] for x in df_awal["DJ"]]
-        ax1.bar(df_awal["Pendekat"], df_awal["DJ"], color=colors)
+        ax1.bar(label_grafik, df_awal["DJ"], color=colors)
         ax1.axhline(0.85, color="#EF4444", linestyle="--", label="Batas Kritis DJ = 0,85")
         ax1.set_title("Derajat Kejenuhan (DJ) per Pendekat")
         ax1.set_ylabel("DJ")
@@ -1290,7 +1771,7 @@ else:
         for text in leg.get_texts():
             text.set_color(palet_aktif["chart_text"])
 
-        ax2.bar(df_awal["Pendekat"], df_awal["PA (m)"], color="#2E8B57")
+        ax2.bar(label_grafik, df_awal["PA (m)"], color="#2E8B57")
         ax2.set_title("Panjang Antrian (PA) per Pendekat")
         ax2.set_ylabel("Panjang Antrian (meter)")
 
@@ -1300,7 +1781,7 @@ else:
         st.markdown("#### 🔍 Penjelasan Arti Grafik")
         st.markdown(
             "* **Grafik Kiri — Derajat Kejenuhan (DJ) per Pendekat:** Menunjukkan rasio perbandingan antara arus lalu lintas (`Q`) dengan kapasitas pendekat (`C`). Garis putus-putus merah menandakan **batas kritis DJ = 0,85** sesuai pedoman PKJI. Batang berwarna utama berarti nilai DJ masih di bawah batas kritis, sedangkan batang merah menunjukkan pendekat yang melewati batas kritis (`DJ > 0,85`) sehingga rawan kepadatan dan antrian berlebih.\n"
-            "* **Grafik Kanan — Panjang Antrian (PA) per Pendekat:** Menggambarkan perkiraan panjang barisan kendaraan (dalam meter) yang mengantre di tiap lengan pendekat berdasarkan jumlah antrian (`NQ_total`) dan lebar efektif pendekat (`L_E`). Semakin tinggi batang pada grafik ini, semakin panjang antrian kendaraan yang terbentuk sehingga perlu dicermati potensi hambatan hingga ke persimpangan/lengan sebelumnya."
+            "* **Grafik Kanan — Panjang Antrian (PA) per Pendekat:** Menggambarkan perkiraan panjang barisan kendaraan (dalam meter) yang mengantre di tiap lengan pendekat berdasarkan jumlah antrian (`NQ_total`) dan lebar efektif pendekat (`L_E`)."
         )
 
         st.markdown("### 📝 Penjelasan Hasil Perhitungan & Evaluasi Teknis")
@@ -1312,96 +1793,78 @@ else:
 
         teks_rekomendasi = (
             "⚠️ Terdapat pendekat dengan nilai **DJ > 0,85** yaitu: **"
-            + ", ".join(pendekat_kritis)
+            + ", ".join(format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline") for p in pendekat_kritis)
             + "**. Evaluasi yang dapat dilakukan antara lain: (1) menyesuaikan alokasi waktu hijau (w_H) proporsional terhadap rasio arus/kapasitas, (2) meninjau pengaturan fase sinyal atau pembatasan BKiJT bila mengganggu antrian, atau (3) mengevaluasi pelebaran lebar efektif pendekat (L_E) bila secara geometrik memungkinkan."
             if pendekat_kritis
-            else "✅ Seluruh pendekat memiliki nilai **DJ ≤ 0,85**, sehingga kapasitas pendekat masih mampu melayani arus lalu lintas eksisting. Evaluasi tetap disarankan untuk memantau tundaan dan panjang antrian pada jam puncak serta menguji alternatif pengaturan waktu sinyal pada **Mode 3**."
+            else "✅ Seluruh pendekat aktif memiliki nilai **DJ ≤ 0,85**, sehingga kapasitas pendekat masih mampu melayani arus lalu lintas eksisting. Evaluasi tetap disarankan untuk memantau tundaan dan panjang antrian pada jam puncak serta menguji alternatif pengaturan waktu sinyal pada **Mode 3**."
         )
 
         st.markdown(
             f"* **Kapasitas & Derajat Kejenuhan (DJ):** Waktu siklus estimasi saat ini adalah **{c_s_awal:.1f} detik** (waktu hilang total **{w_hh_awal:.1f} detik**). Rata-rata derajat kejenuhan simpang sebesar **{rata_dj:.3f}**. Menurut pedoman PKJI, nilai **DJ ≤ 0,85** menunjukkan kondisi operasional yang masih dapat ditoleransi.\n"
-            f"* **Panjang Antrian & Tundaan:** Panjang antrian tertinggi terjadi pada **Pendekat {pendekat_max_pa}** sebesar **{max_pa:.1f} m**, dengan rata-rata tundaan simpang **{rata_tundaan:.2f} detik/smp**.\n"
+            f"* **Panjang Antrian & Tundaan:** Panjang antrian tertinggi terjadi pada **Pendekat {format_label_pendekat(pendekat_max_pa, st.session_state.keterangan_pendekat, mode='inline')}** sebesar **{max_pa:.1f} m**, dengan rata-rata tundaan simpang **{rata_tundaan:.2f} detik/smp**.\n"
             f"* **Evaluasi & Rekomendasi Perbaikan:** {teks_rekomendasi}"
         )
 
     # ==========================================================
-    # MODE 3: PERBANDINGAN & EVALUASI PARAMETER
+    # MODE 3: PERBANDINGAN & EVALUASI PARAMETER (TANPA TOMBOL PRESET)
     # ==========================================================
     elif mode_pilihan == "Mode 3: Perbandingan & Evaluasi":
         st.subheader("⚖️ Mode 3 — Perbandingan Hasil Hitungan Pertama & Evaluasi")
-        st.caption("Atur parameter evaluasi per pendekat dan bandingkan hasilnya terhadap hitungan pertama.")
+        st.caption(
+            f"Atur parameter evaluasi secara manual per pendekat aktif ({st.session_state.tipe_simpang}) "
+            "dan bandingkan hasilnya terhadap hitungan pertama."
+        )
 
         df_pertama = st.session_state.hasil_pertama_df.copy()
 
         if "eval_wh_map" not in st.session_state:
-            st.session_state.eval_wh_map = {p: float(data_input[p]["w_H"]) for p in PENDEKAT_LIST}
+            st.session_state.eval_wh_map = {p: float(DEFAULT_INPUT[p]["w_H"]) for p in SEMUA_PENDEKAT}
         if "eval_l_map" not in st.session_state:
-            st.session_state.eval_l_map = {p: float(data_input[p]["L"]) for p in PENDEKAT_LIST}
+            st.session_state.eval_l_map = {p: float(DEFAULT_INPUT[p]["L"]) for p in SEMUA_PENDEKAT}
         if "eval_bk_map" not in st.session_state:
-            st.session_state.eval_bk_map = {p: float(data_input[p]["L_BKiJT"]) for p in PENDEKAT_LIST}
+            st.session_state.eval_bk_map = {p: float(DEFAULT_INPUT[p]["L_BKiJT"]) for p in SEMUA_PENDEKAT}
 
-        for p in PENDEKAT_LIST:
-            st.session_state.setdefault(f"ev_wh_{p}", float(st.session_state.eval_wh_map[p]))
-            st.session_state.setdefault(f"ev_l_{p}", float(st.session_state.eval_l_map[p]))
-            st.session_state.setdefault(f"ev_bk_{p}", float(st.session_state.eval_bk_map[p]))
+        for p in pendekat_aktif_list:
+            st.session_state.setdefault(f"ev_wh_{p}", float(data_input[p]["w_H"]))
+            st.session_state.setdefault(f"ev_l_{p}", float(data_input[p]["L"]))
+            st.session_state.setdefault(f"ev_bk_{p}", float(data_input[p]["L_BKiJT"]))
 
-        st.markdown("#### 1. Preset & Pengaturan Parameter Evaluasi")
-        p_col1, p_col2, p_col3 = st.columns([2.2, 2.2, 1.2])
-        pendekat_dj_max = df_pertama.loc[df_pertama["DJ"].idxmax(), "Pendekat"]
-
-        with p_col1:
-            if st.button(f"➕ Hijau +5s ({pendekat_dj_max})", key="pre_wh_max", use_container_width=True):
-                baru = round(float(st.session_state[f"ev_wh_{pendekat_dj_max}"]) + 5.0, 1)
-                st.session_state.eval_wh_map[pendekat_dj_max] = baru
-                st.session_state[f"ev_wh_{pendekat_dj_max}"] = baru
-                st.rerun()
-
-        with p_col2:
-            if st.button(f"📐 Lebar +1,0m ({pendekat_dj_max})", key="pre_l_max", use_container_width=True):
-                baru = round(float(st.session_state[f"ev_l_{pendekat_dj_max}"]) + 1.0, 2)
-                st.session_state.eval_l_map[pendekat_dj_max] = baru
-                st.session_state[f"ev_l_{pendekat_dj_max}"] = baru
-                st.rerun()
-
-        with p_col3:
-            if st.button("🔄 Reset", key="pre_reset_ev", use_container_width=True):
-                for p in PENDEKAT_LIST:
-                    wh_0 = float(data_input[p]["w_H"])
-                    l_0 = float(data_input[p]["L"])
-                    bk_0 = float(data_input[p]["L_BKiJT"])
-                    st.session_state.eval_wh_map[p] = wh_0
-                    st.session_state.eval_l_map[p] = l_0
-                    st.session_state.eval_bk_map[p] = bk_0
-                    st.session_state[f"ev_wh_{p}"] = wh_0
-                    st.session_state[f"ev_l_{p}"] = l_0
-                    st.session_state[f"ev_bk_{p}"] = bk_0
-                st.rerun()
-
-        cols_p = st.columns(4)
-        for idx, p in enumerate(PENDEKAT_LIST):
+        # REVISI 1: Hanya input manual tanpa tombol preset cepat (Hijau +5s, Lebar +1,0m, Reset)
+        st.markdown("#### 1. Pengaturan Parameter Evaluasi (Input Manual)")
+        cols_p = st.columns(len(pendekat_aktif_list))
+        for idx, p in enumerate(pendekat_aktif_list):
+            ket_p = st.session_state.keterangan_pendekat.get(p, "").strip()
             with cols_p[idx]:
                 st.markdown(f"**Pendekat {p}**")
+                if ket_p:
+                    st.caption(ket_p)
                 wh_val = st.number_input(
                     f"Waktu Hijau w_H (s) [{p}]",
-                    min_value=5.0, max_value=120.0,
-                    step=1.0, key=f"ev_wh_{p}"
+                    min_value=5.0,
+                    max_value=120.0,
+                    step=1.0,
+                    key=f"ev_wh_{p}"
                 )
                 l_val = st.number_input(
                     f"Lebar Pendekat L (m) [{p}]",
-                    min_value=2.0, max_value=30.0,
-                    step=0.5, key=f"ev_l_{p}"
+                    min_value=2.0,
+                    max_value=30.0,
+                    step=0.5,
+                    key=f"ev_l_{p}"
                 )
                 bk_val = st.number_input(
                     f"Lebar BKiJT (m) [{p}]",
-                    min_value=0.0, max_value=15.0,
-                    step=0.5, key=f"ev_bk_{p}"
+                    min_value=0.0,
+                    max_value=15.0,
+                    step=0.5,
+                    key=f"ev_bk_{p}"
                 )
                 st.session_state.eval_wh_map[p] = wh_val
                 st.session_state.eval_l_map[p] = l_val
                 st.session_state.eval_bk_map[p] = bk_val
 
         data_eval_input = {}
-        for p in PENDEKAT_LIST:
+        for p in pendekat_aktif_list:
             salinan = dict(data_input[p])
             salinan["L_BKiJT"] = st.session_state.eval_bk_map[p]
             data_eval_input[p] = salinan
@@ -1409,12 +1872,13 @@ else:
         df_evaluasi, c_s_eval, _, _ = hitung_kinerja_lengkap(
             data_eval_input,
             custom_emp_map,
+            pendekat_aktif_list,
             fase,
             w_MS,
             w_K,
             F_UK,
-            override_wH=st.session_state.eval_wh_map,
-            override_L=st.session_state.eval_l_map,
+            override_wH={p: st.session_state.eval_wh_map[p] for p in pendekat_aktif_list},
+            override_L={p: st.session_state.eval_l_map[p] for p in pendekat_aktif_list},
         )
 
         tampilkan_semua_kolom = st.checkbox("Tampilkan semua kolom detail (16 kolom)", value=False, key="ev_semua_kolom")
@@ -1465,20 +1929,23 @@ else:
                     "Tundaan Eval": "{:.2f}",
                     "ΔTundaan": "{:+.2f}",
                     "ΔDJ": "{:+.3f}"
-                }
+                },
+                ket_pendekat_map=st.session_state.keterangan_pendekat
             )
 
         with tab_awal:
             render_tabel_cantik(
                 df_pertama if tampilkan_semua_kolom else df_pertama[kolom_ringkas],
-                format_cols=format_tabel_lengkap
+                format_cols=format_tabel_lengkap,
+                ket_pendekat_map=st.session_state.keterangan_pendekat
             )
 
         with tab_eval:
             st.caption(f"Waktu siklus evaluasi: **{c_s_eval:.1f} detik**")
             render_tabel_cantik(
                 df_evaluasi if tampilkan_semua_kolom else df_evaluasi[kolom_ringkas],
-                format_cols=format_tabel_lengkap
+                format_cols=format_tabel_lengkap,
+                ket_pendekat_map=st.session_state.keterangan_pendekat
             )
 
         st.markdown("#### 4. Penjelasan & Masukan Evaluasi")
@@ -1486,12 +1953,12 @@ else:
             abs(st.session_state.eval_wh_map[p] - data_input[p]["w_H"]) > 1e-9
             or abs(st.session_state.eval_l_map[p] - data_input[p]["L"]) > 1e-9
             or abs(st.session_state.eval_bk_map[p] - data_input[p]["L_BKiJT"]) > 1e-9
-            for p in PENDEKAT_LIST
+            for p in pendekat_aktif_list
         )
 
         if not ada_perubahan:
             st.info(
-                "Belum ada perubahan parameter evaluasi. Gunakan tombol preset atau ubah nilai **w_H**, **L**, atau **L_BKiJT** per pendekat."
+                "Belum ada perubahan parameter evaluasi. Ubah nilai **w_H**, **L**, atau **L_BKiJT** secara langsung pada kolom di atas untuk menguji skenario perbaikan."
             )
         else:
             if delta_dj < 0 and delta_pa < 0 and delta_t < 0:
