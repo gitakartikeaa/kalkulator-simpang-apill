@@ -105,7 +105,6 @@ def buat_default_interval_data(jumlah_interval=4, faktor_periode=1.0):
         base = DEFAULT_INPUT[p]
         baris_list = []
         for idx_i in range(jumlah_interval):
-            # Variasi halus per interval agar jam puncak terlihat realistis
             gelombang = 1.0 + (0.06 if idx_i in (1, 2) else -0.04)
             skala = (faktor_periode * gelombang) / max(1, jumlah_interval)
             baris_list.append({
@@ -194,28 +193,69 @@ def get_param_pendekat_aman(data_input: dict, pendekat: str, field: str, default
 
 def sinkronkan_dataset_ke_state(nama_dataset: str):
     datasets = st.session_state.get("datasets_survei", {})
+    if not isinstance(datasets, dict) or not datasets:
+        datasets = {
+            "Pagi": buat_paket_dataset_periode("Pagi", faktor_periode=1.0),
+            "Siang": buat_paket_dataset_periode("Siang", faktor_periode=0.88),
+            "Sore": buat_paket_dataset_periode("Sore", faktor_periode=1.08),
+        }
+        st.session_state.datasets_survei = datasets
+
     if nama_dataset not in datasets:
-        return
+        nama_dataset = list(datasets.keys())[0]
+    st.session_state.dataset_aktif = nama_dataset
+
     ds = datasets[nama_dataset]
     cfg_new = dict(DEFAULT_INTERVAL_CFG)
     cfg_new.update(ds.get("interval_cfg", {}))
     cfg_new["metode_agregasi"] = DEFAULT_INTERVAL_CFG["metode_agregasi"]
+    cfg_new["jumlah_interval"] = max(1, min(24, int(round(parse_angka_aman(cfg_new.get("jumlah_interval"), 4, min_val=1, max_val=24)))))
+    cfg_new["menit_kustom"] = max(1, min(60, int(round(parse_angka_aman(cfg_new.get("menit_kustom"), 15, min_val=1, max_val=60)))))
+
     st.session_state.interval_cfg = cfg_new
     st.session_state["m1_pilihan_menit"] = cfg_new["pilihan_menit"]
     st.session_state["m1_menit_kustom"] = int(cfg_new["menit_kustom"])
     st.session_state["m1_jml_interval"] = int(cfg_new["jumlah_interval"])
+    st.session_state["m1_ds_select"] = nama_dataset
+    st.session_state["m1_rename_ds_inp"] = nama_dataset
 
-    st.session_state.interval_data = json.loads(json.dumps(ds.get("interval_data", buat_default_interval_data(cfg_new["jumlah_interval"]))))
+    raw_int = ds.get("interval_data", buat_default_interval_data(cfg_new["jumlah_interval"]))
+    int_bersih = {}
+    for p in SEMUA_PENDEKAT:
+        baris_p = raw_int.get(p, []) if isinstance(raw_int, dict) else []
+        list_bersih = []
+        for idx_i in range(cfg_new["jumlah_interval"]):
+            b_src = baris_p[idx_i] if idx_i < len(baris_p) and isinstance(baris_p[idx_i], dict) else {}
+            list_bersih.append({
+                "MP": max(0, int(round(parse_angka_aman(b_src.get("MP", 0), 0.0, min_val=0.0)))),
+                "KB": max(0, int(round(parse_angka_aman(b_src.get("KB", 0), 0.0, min_val=0.0)))),
+                "SM": max(0, int(round(parse_angka_aman(b_src.get("SM", 0), 0.0, min_val=0.0)))),
+                "KTB": max(0, int(round(parse_angka_aman(b_src.get("KTB", 0), 0.0, min_val=0.0)))),
+            })
+        int_bersih[p] = list_bersih
+    st.session_state.interval_data = int_bersih
 
     p_new = {}
     for p in SEMUA_PENDEKAT:
         base = dict(DEFAULT_INPUT[p])
-        base.update(ds.get("pendekat", {}).get(p, {}))
+        if isinstance(ds.get("pendekat"), dict) and isinstance(ds["pendekat"].get(p), dict):
+            base.update(ds["pendekat"][p])
+        tipe_clean = "O" if str(base.get("tipe", "P")).upper() == "O" else "P"
+        l_clean = round(parse_angka_aman(base.get("L"), DEFAULT_INPUT[p]["L"], min_val=0.5), 2)
+        bk_clean = round(parse_angka_aman(base.get("L_BKiJT"), 0.0, min_val=0.0), 2)
+        wh_clean = round(parse_angka_aman(base.get("w_H"), 25.0, min_val=0.0), 1)
+        base.update({
+            "tipe": tipe_clean,
+            "L": l_clean,
+            "L_BKiJT": bk_clean,
+            "w_H": wh_clean,
+        })
         p_new[p] = base
-        st.session_state[f"tipe_{p}"] = base["tipe"]
-        st.session_state[f"L_{p}"] = parse_angka_aman(base["L"], DEFAULT_INPUT[p]["L"], min_val=0.5)
-        st.session_state[f"bk_{p}"] = parse_angka_aman(base["L_BKiJT"], 0.0, min_val=0.0)
-        st.session_state[f"wH_{p}"] = parse_angka_aman(base["w_H"], 25.0, min_val=0.0)
+        st.session_state[f"tipe_{p}"] = tipe_clean
+        st.session_state[f"L_{p}"] = l_clean
+        st.session_state[f"bk_{p}"] = bk_clean
+        st.session_state[f"wH_{p}"] = wh_clean
+
     st.session_state.pendekat_tersimpan = p_new
     st.session_state.emp_custom_tersimpan = json.loads(json.dumps(ds.get("emp_custom", {})))
     st.session_state.le_manual_aktif = bool(ds.get("le_manual_aktif", False))
@@ -224,15 +264,106 @@ def sinkronkan_dataset_ke_state(nama_dataset: str):
 
 
 def simpan_state_ke_dataset_aktif():
-    aktif = st.session_state.get("dataset_aktif", "Pagi")
     datasets = st.session_state.setdefault("datasets_survei", {})
+    if not datasets:
+        datasets["Pagi"] = buat_paket_dataset_periode("Pagi", faktor_periode=1.0)
+    aktif = st.session_state.get("dataset_aktif")
+    if aktif not in datasets:
+        aktif = list(datasets.keys())[0]
+        st.session_state.dataset_aktif = aktif
+
     ds = datasets.setdefault(aktif, buat_paket_dataset_periode(aktif))
     ds["nama"] = aktif
-    ds["interval_cfg"] = dict(st.session_state.interval_cfg)
-    ds["interval_data"] = json.loads(json.dumps(st.session_state.interval_data))
-    ds["pendekat"] = {p: dict(d) for p, d in st.session_state.pendekat_tersimpan.items()}
-    ds["emp_custom"] = json.loads(json.dumps(st.session_state.emp_custom_tersimpan))
+    ds["interval_cfg"] = dict(st.session_state.get("interval_cfg", DEFAULT_INTERVAL_CFG))
+    ds["interval_data"] = json.loads(json.dumps(st.session_state.get("interval_data", buat_default_interval_data(4))))
+    ds["pendekat"] = {
+        p: dict(st.session_state.get("pendekat_tersimpan", {}).get(p, DEFAULT_INPUT[p]))
+        for p in SEMUA_PENDEKAT
+    }
+    ds["emp_custom"] = json.loads(json.dumps(st.session_state.get("emp_custom_tersimpan", {})))
     ds["le_manual_aktif"] = bool(st.session_state.get("le_manual_aktif", False))
+
+
+# ==========================================
+# CALLBACK HANDLER (AMAN DARI WIDGET INSTANTIATED ERROR)
+# ==========================================
+def cb_pilih_dataset():
+    simpan_state_ke_dataset_aktif()
+    pilihan = st.session_state.get("m1_ds_select")
+    if pilihan:
+        sinkronkan_dataset_ke_state(pilihan)
+
+
+def cb_tambah_periode():
+    simpan_state_ke_dataset_aktif()
+    datasets = st.session_state.setdefault("datasets_survei", {})
+    base_idx = len(datasets) + 1
+    nama_baru = f"Periode {base_idx}"
+    while nama_baru in datasets:
+        base_idx += 1
+        nama_baru = f"Periode {base_idx}"
+    datasets[nama_baru] = buat_paket_dataset_periode(nama_baru, faktor_periode=1.0)
+    sinkronkan_dataset_ke_state(nama_baru)
+
+
+def cb_duplikasi_periode():
+    simpan_state_ke_dataset_aktif()
+    datasets = st.session_state.setdefault("datasets_survei", {})
+    aktif = st.session_state.get("dataset_aktif")
+    if aktif not in datasets:
+        aktif = list(datasets.keys())[0]
+    salinan = json.loads(json.dumps(datasets[aktif]))
+    nama_dup = f"{aktif} (Salinan)"
+    k_dup = 2
+    while nama_dup in datasets:
+        nama_dup = f"{aktif} (Salinan {k_dup})"
+        k_dup += 1
+    salinan["nama"] = nama_dup
+    datasets[nama_dup] = salinan
+    sinkronkan_dataset_ke_state(nama_dup)
+
+
+def cb_reset_periode_bawaan():
+    st.session_state.datasets_survei = {
+        "Pagi": buat_paket_dataset_periode("Pagi", faktor_periode=1.0),
+        "Siang": buat_paket_dataset_periode("Siang", faktor_periode=0.88),
+        "Sore": buat_paket_dataset_periode("Sore", faktor_periode=1.08),
+    }
+    sinkronkan_dataset_ke_state("Pagi")
+
+
+def cb_hapus_periode():
+    datasets = st.session_state.setdefault("datasets_survei", {})
+    if len(datasets) <= 1:
+        return
+    aktif = st.session_state.get("dataset_aktif")
+    if aktif in datasets:
+        datasets.pop(aktif, None)
+    sisa = list(datasets.keys())[0]
+    sinkronkan_dataset_ke_state(sisa)
+
+
+def cb_rename_periode():
+    simpan_state_ke_dataset_aktif()
+    datasets = st.session_state.setdefault("datasets_survei", {})
+    lama = st.session_state.get("dataset_aktif")
+    nama_bersih = str(st.session_state.get("m1_rename_ds_inp", "") or "").strip()
+    if nama_bersih and lama in datasets and nama_bersih != lama:
+        if nama_bersih in datasets:
+            nama_bersih = f"{nama_bersih} (Baru)"
+        paket = datasets.pop(lama)
+        paket["nama"] = nama_bersih
+        datasets[nama_bersih] = paket
+        sinkronkan_dataset_ke_state(nama_bersih)
+
+
+def cb_set_inspektur_param(param_nama: str):
+    st.session_state["inspektur_param_terpilih"] = param_nama
+    st.session_state["inspektur_param_sel"] = param_nama
+
+
+def cb_sync_inspektur_dropdown():
+    st.session_state["inspektur_param_terpilih"] = st.session_state.get("inspektur_param_sel", "DJ")
 
 
 # ==========================================
@@ -730,11 +861,13 @@ def terapkan_tema(is_dark: bool):
             color: {palet['text_main']} !important;
             font-weight: 700 !important;
             transition: all 0.2s ease;
+            white-space: nowrap !important;
         }}
         .stButton > button p, .stFormSubmitButton > button p, .stDownloadButton > button p,
         .stButton > button span, .stFormSubmitButton > button span, .stDownloadButton > button span {{
             color: {palet['text_main']} !important;
             -webkit-text-fill-color: {palet['text_main']} !important;
+            white-space: nowrap !important;
         }}
         .stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {{
             border-color: {palet['primary']} !important;
@@ -750,12 +883,14 @@ def terapkan_tema(is_dark: bool):
         button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{
             background-color: {palet['primary']} !important;
             color: {palet['primary_text']} !important;
-            border: 1px solid {palet['primary']} !important;
+            border: 2px solid {palet['primary']} !important;
+            box-shadow: 0 0 0 2px {palet['bg_card_alt']} !important;
         }}
         button[kind="primary"] p, button[kind="primary"] span,
         .stFormSubmitButton > button[kind="primary"] p, .stFormSubmitButton > button[kind="primary"] span {{
             color: {palet['primary_text']} !important;
             -webkit-text-fill-color: {palet['primary_text']} !important;
+            font-weight: 800 !important;
         }}
         button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover {{
             background-color: {palet['primary_hover']} !important;
@@ -793,6 +928,37 @@ def terapkan_tema(is_dark: bool):
             color: {palet['primary']} !important;
             -webkit-text-fill-color: {palet['primary']} !important;
             font-weight: 800 !important;
+        }}
+
+        .inspector-card {{
+            background-color: {palet['bg_card']} !important;
+            border: 1.5px solid {palet['primary']} !important;
+            border-radius: 14px !important;
+            padding: 18px 20px !important;
+            margin: 12px 0 18px 0 !important;
+        }}
+        .inspector-step {{
+            background-color: {palet['bg_calc']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-left: 4px solid {palet['primary']} !important;
+            border-radius: 10px !important;
+            padding: 11px 15px !important;
+            margin-bottom: 10px !important;
+        }}
+        .inspector-step-title {{
+            font-weight: 800 !important;
+            font-size: 0.88rem !important;
+            color: {palet['primary']} !important;
+            -webkit-text-fill-color: {palet['primary']} !important;
+            margin-bottom: 4px !important;
+        }}
+        .inspector-step-body {{
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-size: 0.90rem !important;
+            color: {palet['calc_text']} !important;
+            -webkit-text-fill-color: {palet['calc_text']} !important;
+            white-space: pre-wrap !important;
+            line-height: 1.55 !important;
         }}
 
         .rekom-card {{
@@ -1551,12 +1717,17 @@ def hitung_perbandingan_skenario_fase(
 # ==========================================
 OPSI_INSPEKTUR_SA = [
     "L_E", "J_0", "J", "Q", "Rq/J", "RF", "w_H", "C",
-    "DJ", "Nq (Nq1, Nq2, Nq total)", "PA", "RKH", "NKH",
+    "DJ", "Nq", "PA", "RKH", "NKH",
     "T_LL", "T_G", "T", "LOS"
+]
+
+QUICK_PARAMS_INSPEKTUR = [
+    "L_E", "J_0", "J", "Q", "w_H", "C", "DJ", "Nq", "PA", "RKH", "NKH", "T", "LOS"
 ]
 
 
 def render_inspektur_rumus_apill(param_key: str, det: dict, label_pendekat: str):
+    key_norm = "Nq" if str(param_key).startswith("Nq") else str(param_key)
     d = det or {}
     L_val = parse_angka_aman(d.get("L"), 7.0)
     bk_val = parse_angka_aman(d.get("L_BKiJT"), 0.0)
@@ -1599,128 +1770,142 @@ def render_inspektur_rumus_apill(param_key: str, det: dict, label_pendekat: str)
     t_tot_val = parse_angka_aman(d.get("T_total"), t_ll_val + t_g_val)
     los_val = str(d.get("LOS") or tentukan_los_dari_tundaan(t_tot_val))
 
-    st.markdown(f"#### 🔍 Inspektur Rumus & Substitusi — **{html_lib.escape(param_key)}** ({html_lib.escape(label_pendekat)})")
-
-    if param_key == "L_E":
-        rumus_lines = [
-            "L_E = L - L_BKiJT  (batas minimum L_E = 0,50 m; bila di-override manual mengikuti nilai L_E manual)"
-        ]
-        sub_lines = [
-            f"L = {L_val:.2f} m,  L_BKiJT = {bk_val:.2f} m",
+    if key_norm == "L_E":
+        rumus_txt = "L_E = L - L_BKiJT  (batas minimum L_E = 0,50 m; bila di-override manual mengikuti nilai L_E manual)"
+        sub_txt = (
+            f"L = {L_val:.2f} m,  L_BKiJT = {bk_val:.2f} m\n"
             f"Substitusi: max(0,50 ; {L_val:.2f} - {bk_val:.2f}) = {max(0.5, L_val - bk_val):.2f} m"
-        ]
-        hasil_line = f"Hasil Akhir: L_E = {le_val:.2f} m (ditampilkan di tabel: {le_val:.2f} m)."
-    elif param_key == "J_0":
-        rumus_lines = ["J_0 = 600 × L_E  (smp/jam hijau)"]
-        sub_lines = [f"L_E = {le_val:.2f} m", f"Substitusi: 600 × {le_val:.2f} = {j0_val:.2f} smp/jam"]
-        hasil_line = f"Hasil Akhir: J_0 = {j0_val:.1f} smp/jam (ditampilkan di tabel: {j0_val:.1f} smp/jam)."
-    elif param_key == "J":
-        rumus_lines = ["J = J_0 × F_UK  (smp/jam hijau)"]
-        sub_lines = [f"J_0 = {j0_val:.2f} smp/jam,  F_UK = {fuk_val:.2f}", f"Substitusi: {j0_val:.2f} × {fuk_val:.2f} = {j_val:.2f} smp/jam"]
-        hasil_line = f"Hasil Akhir: J = {j_val:.1f} smp/jam (ditampilkan di tabel: {j_val:.1f} smp/jam)."
-    elif param_key == "Q":
-        rumus_lines = ["Q = (MP × eMP_MP) + (KB × eMP_KB) + (SM × eMP_SM) + (KTB × eMP_KTB)  (smp/jam)"]
-        sub_lines = [
-            f"MP = {mp_val:.1f} × {emp_mp:.2f} = {mp_val * emp_mp:.2f} smp/jam",
-            f"KB = {kb_val:.1f} × {emp_kb:.2f} = {kb_val * emp_kb:.2f} smp/jam",
-            f"SM = {sm_val:.1f} × {emp_sm:.2f} = {sm_val * emp_sm:.2f} smp/jam",
-            f"KTB = {ktb_val:.1f} × {emp_ktb:.2f} = {ktb_val * emp_ktb:.2f} smp/jam"
-        ]
-        hasil_line = f"Hasil Akhir: Q = {q_val:.2f} smp/jam (ditampilkan di tabel: {q_val:.1f} smp/jam)."
-    elif param_key == "Rq/J":
-        rumus_lines = ["Rq/J = Q / J  (rasio arus terhadap arus jenuh tersesuaikan; 0 bila J ≤ 0)"]
-        sub_lines = [f"Q = {q_val:.2f} smp/jam,  J = {j_val:.2f} smp/jam", f"Substitusi: {q_val:.2f} / {j_val:.2f} = {rqj_val:.4f}"]
-        hasil_line = f"Hasil Akhir: Rq/J = {rqj_val:.3f} (ditampilkan di tabel: {rqj_val:.3f})."
-    elif param_key == "RF":
-        rumus_lines = ["RF_fase = (Rq/J)_kritis,fase / RAS ;  RF_pendekat = (Rq/J)_pendekat / RAS  (bila RAS > 0)"]
-        sub_lines = [
-            f"Fase aktif: Fase {f_ke},  (Rq/J)_kritis,fase = {kritis_f:.4f},  (Rq/J)_pendekat = {rqj_val:.4f},  RAS = {ras_val:.4f}",
-            f"Substitusi: {rqj_val:.4f} / {ras_val:.4f} = {rf_val:.4f}" if ras_val > 1e-9 else "Substitusi: RAS = 0 → proporsi merata antar fase"
-        ]
-        hasil_line = f"Hasil Akhir: RF = {rf_val:.3f} (ditampilkan di tabel: {rf_val:.3f})."
-    elif param_key == "w_H":
-        rumus_lines = ["w_H,fase = g_total × ((Rq/J)_kritis,fase / RAS)  (dibulatkan 0,1 detik; g_total = s - WHH)"]
-        sub_lines = [
-            f"Fase {f_ke}: g_total = {wh_tot:.1f} dtk,  (Rq/J)_kritis,fase = {kritis_f:.4f},  RAS = {ras_val:.4f}",
-            f"Substitusi: {wh_tot:.1f} × ({kritis_f:.4f} / {ras_val:.4f}) ≈ {wh_val:.1f} dtk" if ras_val > 1e-9 else f"Substitusi: {wh_val:.1f} dtk"
-        ]
-        hasil_line = f"Hasil Akhir: w_H = {wh_val:.1f} detik (ditampilkan di tabel: {wh_val:.1f} s)."
-    elif param_key == "C":
-        rumus_lines = ["C = J × (w_H / s)  dengan rasio hijau dibatasi rentang [0,05 ; 0,95]  (smp/jam)"]
-        sub_lines = [
-            f"J = {j_val:.2f} smp/jam,  w_H = {wh_val:.1f} dtk,  s = {cs_val:.1f} dtk,  rasio hijau = {rh_val:.3f}",
+        )
+        hasil_txt = f"L_E = {le_val:.2f} m (ditampilkan di tabel: {le_val:.2f} m)"
+    elif key_norm == "J_0":
+        rumus_txt = "J_0 = 600 × L_E  (smp/jam hijau)"
+        sub_txt = f"L_E = {le_val:.2f} m\nSubstitusi: 600 × {le_val:.2f} = {j0_val:.2f} smp/jam"
+        hasil_txt = f"J_0 = {j0_val:.1f} smp/jam (ditampilkan di tabel: {j0_val:.1f} smp/jam)"
+    elif key_norm == "J":
+        rumus_txt = "J = J_0 × F_UK  (smp/jam hijau)"
+        sub_txt = f"J_0 = {j0_val:.2f} smp/jam,  F_UK = {fuk_val:.2f}\nSubstitusi: {j0_val:.2f} × {fuk_val:.2f} = {j_val:.2f} smp/jam"
+        hasil_txt = f"J = {j_val:.1f} smp/jam (ditampilkan di tabel: {j_val:.1f} smp/jam)"
+    elif key_norm == "Q":
+        rumus_txt = "Q = (MP × eMP_MP) + (KB × eMP_KB) + (SM × eMP_SM) + (KTB × eMP_KTB)  (smp/jam)"
+        sub_txt = (
+            f"MP: {mp_val:.1f} × {emp_mp:.2f} = {mp_val * emp_mp:.2f} smp/jam | "
+            f"KB: {kb_val:.1f} × {emp_kb:.2f} = {kb_val * emp_kb:.2f} smp/jam\n"
+            f"SM: {sm_val:.1f} × {emp_sm:.2f} = {sm_val * emp_sm:.2f} smp/jam | "
+            f"KTB: {ktb_val:.1f} × {emp_ktb:.2f} = {ktb_val * emp_ktb:.2f} smp/jam"
+        )
+        hasil_txt = f"Q = {q_val:.2f} smp/jam (ditampilkan di tabel: {q_val:.1f} smp/jam)"
+    elif key_norm == "Rq/J":
+        rumus_txt = "Rq/J = Q / J  (rasio arus terhadap arus jenuh tersesuaikan; 0 bila J ≤ 0)"
+        sub_txt = f"Q = {q_val:.2f} smp/jam,  J = {j_val:.2f} smp/jam\nSubstitusi: {q_val:.2f} / {j_val:.2f} = {rqj_val:.4f}"
+        hasil_txt = f"Rq/J = {rqj_val:.3f} (ditampilkan di tabel: {rqj_val:.3f})"
+    elif key_norm == "RF":
+        rumus_txt = "RF_fase = (Rq/J)_kritis,fase / RAS ;  RF_pendekat = (Rq/J)_pendekat / RAS  (bila RAS > 0)"
+        sub_txt = (
+            f"Fase aktif: Fase {f_ke},  (Rq/J)_kritis,fase = {kritis_f:.4f},  (Rq/J)_pendekat = {rqj_val:.4f},  RAS = {ras_val:.4f}\n"
+            + (f"Substitusi: {rqj_val:.4f} / {ras_val:.4f} = {rf_val:.4f}" if ras_val > 1e-9 else "Substitusi: RAS = 0 → proporsi merata antar fase")
+        )
+        hasil_txt = f"RF = {rf_val:.3f} (ditampilkan di tabel: {rf_val:.3f})"
+    elif key_norm == "w_H":
+        rumus_txt = "w_H,fase = g_total × ((Rq/J)_kritis,fase / RAS)  (dibulatkan 0,1 detik; g_total = s - WHH)"
+        sub_txt = (
+            f"Fase {f_ke}: g_total = {wh_tot:.1f} dtk,  (Rq/J)_kritis,fase = {kritis_f:.4f},  RAS = {ras_val:.4f}\n"
+            + (f"Substitusi: {wh_tot:.1f} × ({kritis_f:.4f} / {ras_val:.4f}) ≈ {wh_val:.1f} dtk" if ras_val > 1e-9 else f"Substitusi: {wh_val:.1f} dtk")
+        )
+        hasil_txt = f"w_H = {wh_val:.1f} detik (ditampilkan di tabel: {wh_val:.1f} s)"
+    elif key_norm == "C":
+        rumus_txt = "C = J × (w_H / s)  dengan rasio hijau dibatasi rentang [0,05 ; 0,95]  (smp/jam)"
+        sub_txt = (
+            f"J = {j_val:.2f} smp/jam,  w_H = {wh_val:.1f} dtk,  s = {cs_val:.1f} dtk,  rasio hijau (rh) = {rh_val:.3f}\n"
             f"Substitusi: {j_val:.2f} × {rh_val:.3f} = {c_val:.2f} smp/jam"
-        ]
-        hasil_line = f"Hasil Akhir: C = {c_val:.1f} smp/jam (ditampilkan di tabel: {c_val:.1f} smp/jam)."
-    elif param_key == "DJ":
-        rumus_lines = ["DJ = Q / C  (0 bila C ≤ 0)"]
-        sub_lines = [f"Q = {q_val:.2f} smp/jam,  C = {c_val:.2f} smp/jam", f"Substitusi: {q_val:.2f} / {c_val:.2f} = {dj_val:.4f}" if c_val > 0 else "Substitusi: C = 0 → DJ = 0,000"]
+        )
+        hasil_txt = f"C = {c_val:.1f} smp/jam (ditampilkan di tabel: {c_val:.1f} smp/jam)"
+    elif key_norm == "DJ":
+        rumus_txt = "DJ = Q / C  (0 bila C ≤ 0)"
+        sub_txt = (
+            f"Q = {q_val:.2f} smp/jam,  C = {c_val:.2f} smp/jam\n"
+            + (f"Substitusi: {q_val:.2f} / {c_val:.2f} = {dj_val:.4f}" if c_val > 0 else "Substitusi: C = 0 → DJ = 0,000")
+        )
         status_dj_txt = "MELEBIHI ambang kritis (> 0,85)" if dj_val > 0.85 else "MASIH LAYAK (≤ 0,85)"
-        hasil_line = f"Hasil Akhir: DJ = {dj_val:.3f} (ditampilkan di tabel: {dj_val:.3f}) — {status_dj_txt}."
-    elif param_key == "Nq (Nq1, Nq2, Nq total)":
-        rumus_lines = [
-            "NQ1 = 0,25 × C × [(DJ - 1) + sqrt((DJ - 1)² + 8(DJ - 0,5)/C)]  jika DJ > 0,5 dan C > 0; selain itu 0",
-            "NQ2 = [(1 - rh) / (1 - min(0,95 ; DJ × rh))] × (Q / 3600) × max(0 ; s - w_H)",
+        hasil_txt = f"DJ = {dj_val:.3f} (ditampilkan di tabel: {dj_val:.3f}) — {status_dj_txt}"
+    elif key_norm == "Nq":
+        rumus_txt = (
+            "NQ1 = 0,25 × C × [(DJ - 1) + sqrt((DJ - 1)² + 8(DJ - 0,5)/C)]  jika DJ > 0,5 dan C > 0; selain itu 0\n"
+            "NQ2 = [(1 - rh) / (1 - min(0,95 ; DJ × rh))] × (Q / 3600) × max(0 ; s - w_H)\n"
             "NQ_total = NQ1 + NQ2  (smp)"
-        ]
-        sub_lines = [
-            f"Kondisi NQ1: DJ = {dj_val:.3f} ({'DJ > 0,5' if dj_val > 0.5 else 'DJ ≤ 0,5 → NQ1 = 0,000'}),  C = {c_val:.2f} smp/jam → NQ1 = {nq1_val:.3f} smp",
-            f"Kondisi NQ2: rh = {rh_val:.3f},  Q = {q_val:.2f} smp/jam,  (s - w_H) = {max(0.0, cs_val - wh_val):.1f} dtk → NQ2 = {nq2_val:.3f} smp",
+        )
+        sub_txt = (
+            f"NQ1: DJ = {dj_val:.3f} ({'DJ > 0,5' if dj_val > 0.5 else 'DJ ≤ 0,5 → NQ1 = 0,000'}), C = {c_val:.2f} smp/jam → NQ1 = {nq1_val:.3f} smp\n"
+            f"NQ2: rh = {rh_val:.3f}, Q = {q_val:.2f} smp/jam, (s - w_H) = {max(0.0, cs_val - wh_val):.1f} dtk → NQ2 = {nq2_val:.3f} smp\n"
             f"Substitusi NQ_total: {nq1_val:.3f} + {nq2_val:.3f} = {nq_tot_val:.3f} smp"
-        ]
-        hasil_line = f"Hasil Akhir: NQ1 = {nq1_val:.2f} smp, NQ2 = {nq2_val:.2f} smp, Nq total = {nq_tot_val:.2f} smp (ditampilkan di tabel: {nq_tot_val:.2f} smp)."
-    elif param_key == "PA":
-        rumus_lines = ["PA = (NQ_total × 20) / L_E  (meter; 0 bila L_E ≤ 0)"]
-        sub_lines = [
-            f"NQ_total = {nq_tot_val:.3f} smp,  L_E = {le_val:.2f} m (asumsi 20 m/smp)",
+        )
+        hasil_txt = f"NQ1 = {nq1_val:.2f} smp, NQ2 = {nq2_val:.2f} smp, Nq total = {nq_tot_val:.2f} smp (ditampilkan di tabel: {nq_tot_val:.2f} smp)"
+    elif key_norm == "PA":
+        rumus_txt = "PA = (NQ_total × 20) / L_E  (meter; 0 bila L_E ≤ 0)"
+        sub_txt = (
+            f"NQ_total = {nq_tot_val:.3f} smp,  L_E = {le_val:.2f} m (asumsi 20 m/smp)\n"
             f"Substitusi: ({nq_tot_val:.3f} × 20) / {le_val:.2f} = {pa_val:.2f} m"
-        ]
-        hasil_line = f"Hasil Akhir: PA = {pa_val:.1f} m (ditampilkan di tabel: {pa_val:.1f} m)."
-    elif param_key == "RKH":
+        )
+        hasil_txt = f"PA = {pa_val:.1f} m (ditampilkan di tabel: {pa_val:.1f} m)"
+    elif key_norm == "RKH":
         penj_val = max(0.05, 1.0 - min(0.95, dj_val * rh_val))
-        rumus_lines = ["RKH = min(1,00 ; max(0,00 ; 0,90 × ((1 - rh) / (1 - min(0,95 ; DJ × rh)))))"]
-        sub_lines = [
-            f"rh = {rh_val:.3f},  DJ = {dj_val:.3f},  penyebut = {penj_val:.3f}",
+        rumus_txt = "RKH = min(1,00 ; max(0,00 ; 0,90 × ((1 - rh) / (1 - min(0,95 ; DJ × rh)))))"
+        sub_txt = (
+            f"rh = {rh_val:.3f},  DJ = {dj_val:.3f},  penyebut = {penj_val:.3f}\n"
             f"Substitusi: 0,90 × ((1 - {rh_val:.3f}) / {penj_val:.3f}) = {rkh_val:.4f}"
-        ]
-        hasil_line = f"Hasil Akhir: RKH = {rkh_val:.3f} (ditampilkan di tabel: {rkh_val:.3f})."
-    elif param_key == "NKH":
-        rumus_lines = ["NKH = Q × RKH  (smp)"]
-        sub_lines = [f"Q = {q_val:.2f} smp/jam,  RKH = {rkh_val:.4f}", f"Substitusi: {q_val:.2f} × {rkh_val:.4f} = {nkh_val:.2f} smp"]
-        hasil_line = f"Hasil Akhir: NKH = {nkh_val:.1f} smp (ditampilkan di tabel: {nkh_val:.1f} smp)."
-    elif param_key == "T_LL":
+        )
+        hasil_txt = f"RKH = {rkh_val:.3f} (ditampilkan di tabel: {rkh_val:.3f})"
+    elif key_norm == "NKH":
+        rumus_txt = "NKH = Q × RKH  (smp)"
+        sub_txt = f"Q = {q_val:.2f} smp/jam,  RKH = {rkh_val:.4f}\nSubstitusi: {q_val:.2f} × {rkh_val:.4f} = {nkh_val:.2f} smp"
+        hasil_txt = f"NKH = {nkh_val:.1f} smp (ditampilkan di tabel: {nkh_val:.1f} smp)"
+    elif key_norm == "T_LL":
         penj_val = max(0.05, 1.0 - min(0.95, dj_val * rh_val))
         suku1 = (0.5 * cs_val * ((1.0 - rh_val) ** 2)) / penj_val
         suku2 = (nq1_val * 3600.0 / c_val) if c_val > 0 else 0.0
-        rumus_lines = ["T_LL = ((0,5 × s × (1 - rh)²) / (1 - min(0,95 ; DJ × rh))) + ((NQ1 × 3600) / C)  (detik/smp)"]
-        sub_lines = [
-            f"s = {cs_val:.1f} dtk,  rh = {rh_val:.3f},  penyebut = {penj_val:.3f} → suku 1 = {suku1:.2f} dtk/smp",
+        rumus_txt = "T_LL = ((0,5 × s × (1 - rh)²) / (1 - min(0,95 ; DJ × rh))) + ((NQ1 × 3600) / C)  (detik/smp)"
+        sub_txt = (
+            f"s = {cs_val:.1f} dtk,  rh = {rh_val:.3f},  penyebut = {penj_val:.3f} → suku 1 = {suku1:.2f} dtk/smp\n"
             f"NQ1 = {nq1_val:.3f} smp,  C = {c_val:.2f} smp/jam → suku 2 = {suku2:.2f} dtk/smp"
-        ]
-        hasil_line = f"Hasil Akhir: T_LL = {t_ll_val:.2f} detik/smp (ditampilkan di tabel: {t_ll_val:.2f} s/smp)."
-    elif param_key == "T_G":
-        rumus_lines = ["T_G = (1 - RKH) × 4 + RKH × 6  (detik/smp)"]
-        sub_lines = [
-            f"RKH = {rkh_val:.4f}",
+        )
+        hasil_txt = f"T_LL = {t_ll_val:.2f} detik/smp (ditampilkan di tabel: {t_ll_val:.2f} s/smp)"
+    elif key_norm == "T_G":
+        rumus_txt = "T_G = (1 - RKH) × 4 + RKH × 6  (detik/smp)"
+        sub_txt = (
+            f"RKH = {rkh_val:.4f}\n"
             f"Substitusi: (1 - {rkh_val:.4f}) × 4 + {rkh_val:.4f} × 6 = {t_g_val:.2f} dtk/smp"
-        ]
-        hasil_line = f"Hasil Akhir: T_G = {t_g_val:.2f} detik/smp (ditampilkan di tabel: {t_g_val:.2f} s/smp)."
-    elif param_key == "T":
-        rumus_lines = ["T = T_LL + T_G  (tundaan rata-rata per smp, detik/smp)"]
-        sub_lines = [f"T_LL = {t_ll_val:.2f} detik/smp,  T_G = {t_g_val:.2f} detik/smp", f"Substitusi: {t_ll_val:.2f} + {t_g_val:.2f} = {t_tot_val:.2f} detik/smp"]
-        hasil_line = f"Hasil Akhir: T = {t_tot_val:.2f} detik/smp (ditampilkan di tabel: {t_tot_val:.2f} s/smp; LOS {los_val})."
+        )
+        hasil_txt = f"T_G = {t_g_val:.2f} detik/smp (ditampilkan di tabel: {t_g_val:.2f} s/smp)"
+    elif key_norm == "T":
+        rumus_txt = "T = T_LL + T_G  (tundaan rata-rata per smp, detik/smp)"
+        sub_txt = f"T_LL = {t_ll_val:.2f} detik/smp,  T_G = {t_g_val:.2f} detik/smp\nSubstitusi: {t_ll_val:.2f} + {t_g_val:.2f} = {t_tot_val:.2f} detik/smp"
+        hasil_txt = f"T = {t_tot_val:.2f} detik/smp (ditampilkan di tabel: {t_tot_val:.2f} s/smp; LOS {los_val})"
     else:  # LOS
-        rumus_lines = [
-            "LOS ditentukan dari T = T_LL + T_G: A (≤ 5,0), B (> 5,0–15,0), C (> 15,0–25,0), D (> 25,0–40,0), E (> 40,0–60,0), F (> 60,0 detik/smp)"
-        ]
-        sub_lines = [f"T_LL = {t_ll_val:.2f} detik/smp,  T_G = {t_g_val:.2f} detik/smp", f"Substitusi: T = {t_ll_val:.2f} + {t_g_val:.2f} = {t_tot_val:.2f} detik/smp"]
-        hasil_line = f"Hasil Akhir: LOS = {los_val} (berdasarkan T = {t_tot_val:.2f} detik/smp)."
+        rumus_txt = (
+            "LOS ditentukan dari T = T_LL + T_G:\n"
+            "A (≤ 5,0) | B (> 5,0–15,0) | C (> 15,0–25,0) | D (> 25,0–40,0) | E (> 40,0–60,0) | F (> 60,0 detik/smp)"
+        )
+        sub_txt = f"T_LL = {t_ll_val:.2f} detik/smp,  T_G = {t_g_val:.2f} detik/smp\nSubstitusi: T = {t_ll_val:.2f} + {t_g_val:.2f} = {t_tot_val:.2f} detik/smp"
+        hasil_txt = f"LOS = {los_val} (berdasarkan tundaan T = {t_tot_val:.2f} detik/smp)"
 
-    render_kotak_hitungan(
-        [f"1. RUMUS: {r}" for r in rumus_lines]
-        + [f"2. SUBSTITUSI: {s}" for s in sub_lines]
-        + [f"3. {hasil_line}"],
-        baris_hasil_index=-1
+    st.markdown(
+        f"""
+        <div class="inspector-card">
+            <h4 style="margin-top:0; margin-bottom:12px;">🔍 Detail Perhitungan: <strong>{html_lib.escape(key_norm)}</strong> — {html_lib.escape(label_pendekat)}</h4>
+            <div class="inspector-step">
+                <div class="inspector-step-title">1. Rumus (PKJI 2023)</div>
+                <div class="inspector-step-body">{html_lib.escape(rumus_txt)}</div>
+            </div>
+            <div class="inspector-step">
+                <div class="inspector-step-title">2. Substitusi Angka</div>
+                <div class="inspector-step-body">{html_lib.escape(sub_txt)}</div>
+            </div>
+            <div class="inspector-step" style="margin-bottom:0;">
+                <div class="inspector-step-title">3. Hasil Akhir</div>
+                <div class="inspector-step-body" style="font-weight:800;">{html_lib.escape(hasil_txt)}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
 
@@ -1969,7 +2154,7 @@ def parse_file_survei_upload(uploaded_file, pendekat_aktif: list, jml_interval_a
 
 
 # ==========================================
-# REVISI 3: EKSPOR EXCEL TERSTRUKTUR & BERWARNA
+# EKSPOR EXCEL TERSTRUKTUR & BERWARNA
 # ==========================================
 def buat_workbook_excel_terstruktur(
     identitas: dict,
@@ -2401,7 +2586,6 @@ def terapkan_snapshot(snap):
         ds_lbl = snap.get("dataset_aktif", list(st.session_state.datasets_survei.keys())[0])
         if ds_lbl not in st.session_state.datasets_survei:
             ds_lbl = list(st.session_state.datasets_survei.keys())[0]
-        st.session_state.dataset_aktif = ds_lbl
         sinkronkan_dataset_ke_state(ds_lbl)
     else:
         cfg_new = dict(DEFAULT_INTERVAL_CFG)
@@ -2786,93 +2970,72 @@ else:
         st.markdown("#### 0. Manajemen Multi-Data / Periode Survei Lapangan")
         daftar_ds_nama = list(st.session_state.datasets_survei.keys())
         ds_aktif_nama = st.session_state.dataset_aktif if st.session_state.dataset_aktif in daftar_ds_nama else daftar_ds_nama[0]
+        if "m1_ds_select" not in st.session_state or st.session_state["m1_ds_select"] not in daftar_ds_nama:
+            st.session_state["m1_ds_select"] = ds_aktif_nama
 
-        c_ds1, c_ds2, c_ds3, c_ds4, c_ds5 = st.columns([2.2, 1.1, 1.1, 1.2, 1.1])
+        c_ds1, c_ds2, c_ds3, c_ds4, c_ds5 = st.columns([2.2, 1.15, 1.15, 1.2, 1.05])
         with c_ds1:
-            ds_pilihan_ui = st.selectbox(
+            st.selectbox(
                 "Pilih Dataset / Periode Aktif",
                 daftar_ds_nama,
-                index=daftar_ds_nama.index(ds_aktif_nama),
-                key="m1_ds_select"
+                key="m1_ds_select",
+                on_change=cb_pilih_dataset
             )
-            if ds_pilihan_ui != st.session_state.dataset_aktif:
-                simpan_state_ke_dataset_aktif()
-                st.session_state.dataset_aktif = ds_pilihan_ui
-                sinkronkan_dataset_ke_state(ds_pilihan_ui)
-                st.rerun()
 
         with c_ds2:
             st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("➕ Tambah Periode", key="btn_tambah_ds", use_container_width=True):
-                simpan_state_ke_dataset_aktif()
-                base_idx = len(st.session_state.datasets_survei) + 1
-                nama_baru = f"Periode {base_idx}"
-                while nama_baru in st.session_state.datasets_survei:
-                    base_idx += 1
-                    nama_baru = f"Periode {base_idx}"
-                st.session_state.datasets_survei[nama_baru] = buat_paket_dataset_periode(nama_baru, faktor_periode=1.0)
-                st.session_state.dataset_aktif = nama_baru
-                sinkronkan_dataset_ke_state(nama_baru)
-                st.rerun()
+            st.button(
+                "➕ Tambah Periode",
+                key="btn_tambah_ds",
+                on_click=cb_tambah_periode,
+                use_container_width=True
+            )
 
         with c_ds3:
             st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("📑 Duplikasi", key="btn_duplikat_ds", use_container_width=True):
-                simpan_state_ke_dataset_aktif()
-                salinan = json.loads(json.dumps(st.session_state.datasets_survei[st.session_state.dataset_aktif]))
-                nama_dup = f"{st.session_state.dataset_aktif} (Salinan)"
-                k_dup = 2
-                while nama_dup in st.session_state.datasets_survei:
-                    nama_dup = f"{st.session_state.dataset_aktif} (Salinan {k_dup})"
-                    k_dup += 1
-                salinan["nama"] = nama_dup
-                st.session_state.datasets_survei[nama_dup] = salinan
-                st.session_state.dataset_aktif = nama_dup
-                sinkronkan_dataset_ke_state(nama_dup)
-                st.rerun()
+            st.button(
+                "📑 Duplikasi",
+                key="btn_duplikat_ds",
+                on_click=cb_duplikasi_periode,
+                use_container_width=True
+            )
 
         with c_ds4:
             st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("🔄 Reset Bawaan", key="btn_reset_ds", use_container_width=True):
-                st.session_state.datasets_survei = {
-                    "Pagi": buat_paket_dataset_periode("Pagi", faktor_periode=1.0),
-                    "Siang": buat_paket_dataset_periode("Siang", faktor_periode=0.88),
-                    "Sore": buat_paket_dataset_periode("Sore", faktor_periode=1.08),
-                }
-                st.session_state.dataset_aktif = "Pagi"
-                sinkronkan_dataset_ke_state("Pagi")
-                st.rerun()
+            st.button(
+                "🔄 Reset Bawaan",
+                key="btn_reset_ds",
+                on_click=cb_reset_periode_bawaan,
+                use_container_width=True
+            )
 
         with c_ds5:
             st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
             hapus_disabled = len(st.session_state.datasets_survei) <= 1
-            if st.button("🗑️ Hapus", key="btn_hapus_ds", disabled=hapus_disabled, use_container_width=True):
-                nama_hapus = st.session_state.dataset_aktif
-                st.session_state.datasets_survei.pop(nama_hapus, None)
-                sisa_nama = list(st.session_state.datasets_survei.keys())[0]
-                st.session_state.dataset_aktif = sisa_nama
-                sinkronkan_dataset_ke_state(sisa_nama)
-                st.rerun()
+            st.button(
+                "🗑️ Hapus",
+                key="btn_hapus_ds",
+                disabled=hapus_disabled,
+                on_click=cb_hapus_periode,
+                use_container_width=True
+            )
 
         c_ren1, c_ren2 = st.columns([3.2, 1.0])
         with c_ren1:
-            nama_rename = st.text_input(
+            if "m1_rename_ds_inp" not in st.session_state:
+                st.session_state["m1_rename_ds_inp"] = st.session_state.dataset_aktif
+            st.text_input(
                 "Ganti Nama Dataset / Periode Aktif",
-                value=st.session_state.dataset_aktif,
                 key="m1_rename_ds_inp"
             )
         with c_ren2:
             st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("✏️ Simpan Nama", key="btn_rename_ds", use_container_width=True):
-                nama_bersih = nama_rename.strip()
-                lama = st.session_state.dataset_aktif
-                if nama_bersih and nama_bersih != lama:
-                    simpan_state_ke_dataset_aktif()
-                    paket_lama = st.session_state.datasets_survei.pop(lama)
-                    paket_lama["nama"] = nama_bersih
-                    st.session_state.datasets_survei[nama_bersih] = paket_lama
-                    st.session_state.dataset_aktif = nama_bersih
-                    st.rerun()
+            st.button(
+                "✏️ Simpan Nama",
+                key="btn_rename_ds",
+                on_click=cb_rename_periode,
+                use_container_width=True
+            )
 
         if len(st.session_state.datasets_survei) > 1:
             rows_ringkas_ds = []
@@ -3818,444 +3981,357 @@ else:
                 "Waktu Merah Semua w_MS (detik/fase)",
                 min_value=0.0,
                 max_value=20.0,
+                value=parse_angka_aman(st.session_state.get("apill_w_ms"), w_MS, min_val=0.0, max_val=20.0),
                 step=0.5,
-                value=float(st.session_state["apill_w_ms"]),
                 key="apill_w_ms_inp"
             )
             st.session_state["apill_w_ms"] = float(w_ms_apill)
         with c_s3:
             w_k_apill = st.number_input(
                 "Waktu Kuning w_K (detik/fase)",
-                min_value=1.0,
+                min_value=0.0,
                 max_value=10.0,
+                value=parse_angka_aman(st.session_state.get("apill_w_k"), w_K, min_val=0.0, max_val=10.0),
                 step=0.5,
-                value=float(st.session_state["apill_w_k"]),
                 key="apill_w_k_inp"
             )
             st.session_state["apill_w_k"] = float(w_k_apill)
         with c_s4:
-            siklus_mode = st.selectbox(
-                "Penetapan Waktu Siklus (s)",
-                ["Otomatis Webster (dibulatkan kelipatan 5 dtk)", "Manual / Uji Skenario (detik)"],
-                index=0 if st.session_state["apill_siklus_mode"].startswith("Otomatis") else 1,
+            mode_siklus_opsi = [
+                "Otomatis Webster (dibulatkan kelipatan 5 dtk)",
+                "Manual (Tentukan Waktu Siklus s)"
+            ]
+            mode_siklus_idx = mode_siklus_opsi.index(st.session_state["apill_siklus_mode"]) if st.session_state["apill_siklus_mode"] in mode_siklus_opsi else 0
+            siklus_mode_apill = st.selectbox(
+                "Penentuan Waktu Siklus (s)",
+                mode_siklus_opsi,
+                index=mode_siklus_idx,
                 key="apill_siklus_mode_sel"
             )
-            st.session_state["apill_siklus_mode"] = siklus_mode
+            st.session_state["apill_siklus_mode"] = siklus_mode_apill
 
-        siklus_manual_val = None
-        if siklus_mode.startswith("Manual"):
-            siklus_manual_val = st.number_input(
-                "Waktu Siklus Rencana s (detik)",
+        siklus_manual_apill = None
+        if str(siklus_mode_apill).startswith("Manual"):
+            siklus_manual_apill = st.number_input(
+                "Waktu Siklus Manual s (detik)",
                 min_value=20.0,
-                max_value=240.0,
+                max_value=300.0,
+                value=parse_angka_aman(st.session_state.get("apill_siklus_manual"), 80.0, min_val=20.0, max_val=300.0),
                 step=5.0,
-                value=float(st.session_state["apill_siklus_manual"]),
                 key="apill_siklus_manual_inp"
             )
-            st.session_state["apill_siklus_manual"] = float(siklus_manual_val)
+            st.session_state["apill_siklus_manual"] = float(siklus_manual_apill)
 
-        with st.expander("🛠️ Penyesuaian Tipe Pendekat (Terlindung [P] / Terlawan [O]) & Geometri Rencana per Lengan", expanded=False):
-            cols_g = st.columns(len(pendekat_aktif_list))
-            override_tipe_apill = {}
-            override_L_apill = {}
-            override_BK_apill = {}
-            for idx, p in enumerate(pendekat_aktif_list):
-                ket_p = st.session_state.keterangan_pendekat.get(p, "").strip()
-                with cols_g[idx]:
-                    st.markdown(f"**Pendekat {p}**" + (f" ({ket_p})" if ket_p else ""))
-                    t_sel = st.selectbox(
+        with st.expander("📐 Pengaturan Tipe Pendekat (P/O) & Lebar Pendekat per Lengan (Opsional)", expanded=False):
+            st.caption("Pilih tipe **P (Terlindung)** atau **O (Terlawan)** serta sesuaikan lebar pendekat `L` (m) dan `L_BKiJT` (m) untuk skenario perencanaan APILL.")
+            cols_p_apill = st.columns(len(pendekat_aktif_list))
+            for idx_p, p in enumerate(pendekat_aktif_list):
+                with cols_p_apill[idx_p]:
+                    st.markdown(f"**{format_label_pendekat(p, st.session_state.keterangan_pendekat, mode='inline')}**")
+                    tipe_cur = "O" if str(st.session_state.get(f"apill_tipe_{p}", data_input.get(p, DEFAULT_INPUT[p]).get("tipe", "P"))).upper() == "O" else "P"
+                    tipe_ap = st.selectbox(
                         f"Tipe [{p}]",
                         ["P", "O"],
-                        index=0 if st.session_state.get(f"apill_tipe_{p}", "P") == "P" else 1,
+                        index=0 if tipe_cur == "P" else 1,
                         key=f"apill_tipe_sel_{p}"
                     )
-                    l_sel = st.number_input(
+                    st.session_state[f"apill_tipe_{p}"] = tipe_ap
+
+                    l_ap = st.number_input(
                         f"Lebar L (m) [{p}]",
                         min_value=0.5,
-                        max_value=30.0,
+                        max_value=60.0,
+                        value=parse_angka_aman(st.session_state.get(f"apill_L_{p}"), default_l_safe[p], min_val=0.5, max_val=60.0),
                         step=0.5,
-                        value=parse_angka_aman(st.session_state.get(f"apill_L_{p}", default_l_safe[p]), default_l_safe[p], min_val=0.5),
                         key=f"apill_L_inp_{p}"
                     )
-                    bk_sel = st.number_input(
-                        f"Lebar BKiJT (m) [{p}]",
+                    st.session_state[f"apill_L_{p}"] = float(l_ap)
+
+                    bk_ap = st.number_input(
+                        f"BKiJT (m) [{p}]",
                         min_value=0.0,
-                        max_value=15.0,
+                        max_value=30.0,
+                        value=parse_angka_aman(st.session_state.get(f"apill_BK_{p}"), default_bk_safe[p], min_val=0.0, max_val=30.0),
                         step=0.5,
-                        value=parse_angka_aman(st.session_state.get(f"apill_BK_{p}", default_bk_safe[p]), default_bk_safe[p], min_val=0.0),
                         key=f"apill_BK_inp_{p}"
                     )
-                    st.session_state[f"apill_tipe_{p}"] = t_sel
-                    st.session_state[f"apill_L_{p}"] = float(l_sel)
-                    st.session_state[f"apill_BK_{p}"] = float(bk_sel)
-                    override_tipe_apill[p] = t_sel
-                    override_L_apill[p] = float(l_sel)
-                    override_BK_apill[p] = float(bk_sel)
+                    st.session_state[f"apill_BK_{p}"] = float(bk_ap)
 
-        hasil_apill = hitung_perencanaan_apill_webster(
+        override_tipe_apill = {p: st.session_state[f"apill_tipe_{p}"] for p in pendekat_aktif_list}
+        override_L_apill = {p: st.session_state[f"apill_L_{p}"] for p in pendekat_aktif_list}
+        override_BK_apill = {p: st.session_state[f"apill_BK_{p}"] for p in pendekat_aktif_list}
+
+        apill_res = hitung_perencanaan_apill_webster(
             data_input=data_input,
             custom_emp_map=custom_emp_map,
             pendekat_aktif=pendekat_aktif_list,
-            jumlah_fase=n_fase_apill,
-            w_MS=w_ms_apill,
-            w_K=w_k_apill,
+            jumlah_fase=int(n_fase_apill),
+            w_MS=float(w_ms_apill),
+            w_K=float(w_k_apill),
             F_UK=F_UK,
             override_L=override_L_apill,
             override_BK=override_BK_apill,
             override_tipe=override_tipe_apill,
-            override_siklus_manual=siklus_manual_val,
+            override_siklus_manual=siklus_manual_apill,
         )
-        df_apill = hasil_apill["df_apill"]
+        df_apill = apill_res["df_apill"]
+        detail_apill = apill_res["detail_per_pendekat"]
 
-        st.markdown("#### 2. Ringkasan Tahapan Perhitungan Sinyal APILL (WHH, RAS, Siklus Webster & Hijau Efektif)")
+        st.markdown("#### 2. Ringkasan Waktu Siklus, RAS & Alokasi Hijau Efektif per Fase")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Waktu Hilang Total (WHH)", f"{hasil_apill['w_HH']:.1f} dtk", f"{n_fase_apill} fase × ({w_ms_apill:.1f}+{w_k_apill:.1f})")
-        m2.metric("Rasio Arus Simpang (RAS)", f"{hasil_apill['ras']:.3f}", "∑(Rq/J) kritis")
-        m3.metric("Siklus Webster (s0 → s)", f"{hasil_apill['s0']:.1f} → {hasil_apill['s_terpilih']:.1f} dtk", f"Hijau tot: {hasil_apill['hijau_efektif_total']:.1f} dtk")
-        m4.metric("Kinerja APILL (Max DJ / LOS)", f"{df_apill['DJ'].max():.3f} / {df_apill['LOS'].max()}", f"Tundaan: {df_apill['Tundaan (s/smp)'].mean():.2f} s/smp")
+        m1.metric("Waktu Hilang Total (WHH)", f"{apill_res['w_HH']:.1f} s", f"{apill_res['n_fase']} fase")
+        m2.metric("Rasio Arus Simpang (RAS)", f"{apill_res['ras']:.3f}", f"s0 = {apill_res['s0']:.1f} s")
+        m3.metric("Waktu Siklus Terpilih (s)", f"{apill_res['s_terpilih']:.1f} s", f"g_tot = {apill_res['hijau_efektif_total']:.1f} s")
+        m4.metric("DJ Maks / LOS APILL", f"{df_apill['DJ'].max():.3f}", f"LOS {df_apill['LOS'].max()}")
 
-        with st.expander("Rincian & Dasar Perhitungan Sinyal APILL", expanded=False):
-            st.markdown(f"* **Status RAS:** {hasil_apill['catatan_ras']}")
-            for f_num in range(1, n_fase_apill + 1):
-                st.markdown(
-                    f"* **Fase {f_num}:** Waktu hijau efektif `w_H = {hasil_apill['wh_per_fase'][f_num]:.1f} detik`, "
-                    f"pendekat penentu kritis **{hasil_apill['penentu_per_fase'][f_num]}** dengan rasio arus `Rq/J = {hasil_apill['kritis_per_fase'][f_num]:.3f}`."
-                )
+        st.info(apill_res["catatan_ras"])
 
-        render_kotak_hitungan([
-            f"WHH = {n_fase_apill} × (w_MS {w_ms_apill:.1f} + w_K {w_k_apill:.1f}) = {hasil_apill['w_HH']:.1f} detik",
-            f"RAS = ∑(Rq/J)_kritis = {hasil_apill['ras']:.3f}  |  s0 = (1,5 × {hasil_apill['w_HH']:.1f} + 5) / (1 - min(0,95; {hasil_apill['ras']:.3f})) = {hasil_apill['s0']:.1f} detik",
-            f"Waktu Siklus Terpilih (s) = {hasil_apill['s_terpilih']:.1f} detik  |  Total Hijau Efektif (g_total) = {hasil_apill['hijau_efektif_total']:.1f} detik"
-        ])
+        rows_fase_tbl = []
+        for f_idx in range(1, apill_res["n_fase"] + 1):
+            p_f = [p for p in pendekat_aktif_list if detail_apill[p]["fase"] == f_idx]
+            rows_fase_tbl.append({
+                "Fase": f"Fase {f_idx}",
+                "Pendekat pada Fase": ", ".join(format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline") for p in p_f) if p_f else "-",
+                "Pendekat Kritis": format_label_pendekat(apill_res["penentu_fase"].get(f_idx, "-"), st.session_state.keterangan_pendekat, mode="inline"),
+                "(Rq/J)_kritis": round(apill_res["kritis_per_fase"].get(f_idx, 0.0), 3),
+                "Waktu Hijau Efektif w_H (s)": round(apill_res["wh_per_fase"].get(f_idx, 0.0), 1),
+            })
+        render_tabel_cantik(
+            pd.DataFrame(rows_fase_tbl),
+            format_cols={"(Rq/J)_kritis": "{:.3f}", "Waktu Hijau Efektif w_H (s)": "{:.1f}"}
+        )
 
-        st.markdown("#### 3. Tabel Hasil Perencanaan & Kinerja Simpang Setelah APILL (SA-IV & SA-V)")
-        format_apill = {
-            "L_E (m)": "{:.2f}",
-            "J_0 (smp/jam)": "{:,.1f}",
-            "J (smp/jam)": "{:,.1f}",
-            "Q (smp/jam)": "{:,.1f}",
-            "Rq/J": "{:.3f}",
-            "RF": "{:.3f}",
-            "w_H (s)": "{:.1f}",
-            "C (smp/jam)": "{:,.1f}",
-            "DJ": "{:.3f}",
-            "Nq (smp)": "{:.2f}",
-            "PA (m)": "{:.1f}",
-            "RKH": "{:.3f}",
-            "NKH (smp)": "{:,.1f}",
-            "T_LL (s/smp)": "{:.2f}",
-            "T_G (s/smp)": "{:.2f}",
-            "Tundaan (s/smp)": "{:.2f}",
-        }
+        st.markdown("#### 3. Tabel Hasil Perencanaan & Kinerja APILL per Pendekat")
         render_tabel_cantik(
             df_apill,
-            format_cols=format_apill,
+            format_cols={
+                "L_E (m)": "{:.2f}",
+                "J_0 (smp/jam)": "{:,.1f}",
+                "J (smp/jam)": "{:,.1f}",
+                "Q (smp/jam)": "{:,.1f}",
+                "Rq/J": "{:.3f}",
+                "RF": "{:.3f}",
+                "w_H (s)": "{:.1f}",
+                "C (smp/jam)": "{:,.1f}",
+                "DJ": "{:.3f}",
+                "Nq (smp)": "{:.2f}",
+                "PA (m)": "{:.1f}",
+                "RKH": "{:.3f}",
+                "NKH (smp)": "{:,.1f}",
+                "T_LL (s/smp)": "{:.2f}",
+                "T_G (s/smp)": "{:.2f}",
+                "Tundaan (s/smp)": "{:.2f}",
+            },
             ket_pendekat_map=st.session_state.keterangan_pendekat
         )
 
         # ----------------------------------------------------------
-        # INSPEKTUR RUMUS & SUBSTITUSI PERHITUNGAN (SA-IV & SA-V)
+        # INSPEKTUR RUMUS & SUBSTITUSI PERHITUNGAN (LANGKAH DEMI LANGKAH)
         # ----------------------------------------------------------
-        st.markdown("---")
-        st.markdown("### 🔬 Inspektur Rumus & Substitusi Perhitungan (Langkah demi Langkah)")
+        st.markdown("#### 4. 🔍 Inspektur Rumus & Substitusi Perhitungan (Langkah demi Langkah)")
         st.caption(
-            "Pilih pendekat aktif dan parameter/kolom hitungan untuk melihat **Rumus**, **Substitusi Angka**, "
-            "dan **Hasil Akhir** yang tersinkronisasi langsung dengan tabel SA-IV & SA-V di atas."
+            "Klik tombol parameter cepat atau pilih parameter pada dropdown di bawah untuk melihat "
+            "**1. Rumus (PKJI 2023)**, **2. Substitusi Angka**, dan **3. Hasil Akhir** secara langsung."
         )
 
-        c_ins1, c_ins2 = st.columns([1.4, 2.1])
-        with c_ins1:
+        col_ins_p, col_ins_dd = st.columns([2.2, 1.8])
+        with col_ins_p:
             pendekat_inspektur = st.selectbox(
-                "Pilih Pendekat Aktif:",
+                "Pilih Pendekat Aktif",
                 pendekat_aktif_list,
-                index=0,
-                key="inspektur_pendekat_sel",
-                format_func=lambda p: format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline")
+                format_func=lambda p: format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="inline"),
+                key="inspektur_pendekat_sel"
             )
-        with c_ins2:
-            param_idx_def = (
-                OPSI_INSPEKTUR_SA.index(st.session_state.get("inspektur_param_terpilih", "DJ"))
-                if st.session_state.get("inspektur_param_terpilih", "DJ") in OPSI_INSPEKTUR_SA
-                else 8
-            )
-            param_inspektur = st.selectbox(
-                "Pilih Parameter / Kolom Hitungan:",
+
+        param_aktif_key = st.session_state.get("inspektur_param_terpilih", "DJ")
+        if param_aktif_key not in OPSI_INSPEKTUR_SA:
+            param_aktif_key = "DJ"
+            st.session_state["inspektur_param_terpilih"] = "DJ"
+
+        if "inspektur_param_sel" not in st.session_state or st.session_state["inspektur_param_sel"] not in OPSI_INSPEKTUR_SA:
+            st.session_state["inspektur_param_sel"] = param_aktif_key
+
+        with col_ins_dd:
+            st.selectbox(
+                "Pilih Parameter (Dropdown)",
                 OPSI_INSPEKTUR_SA,
-                index=param_idx_def,
-                key="inspektur_param_sel"
+                key="inspektur_param_sel",
+                on_change=cb_sync_inspektur_dropdown
             )
-            st.session_state["inspektur_param_terpilih"] = param_inspektur
 
-        # Tombol cepat untuk memilih parameter umum
-        quick_params = ["L_E", "J_0", "J", "Q", "w_H", "C", "DJ", "Nq (Nq1, Nq2, Nq total)", "PA", "T", "LOS"]
-        q_cols = st.columns(len(quick_params))
-        for q_idx, q_p in enumerate(quick_params):
-            with q_cols[q_idx]:
-                if st.button(q_p, key=f"btn_qp_{q_idx}", use_container_width=True):
-                    st.session_state["inspektur_param_terpilih"] = q_p
-                    st.rerun()
+        param_terpilih_final = st.session_state.get("inspektur_param_terpilih", "DJ")
 
-        det_apill_pendekat = hasil_apill.get("detail_per_pendekat", {}).get(pendekat_inspektur, {})
-        label_ins_pendekat = format_label_pendekat(pendekat_inspektur, st.session_state.keterangan_pendekat, mode="inline")
+        st.markdown("**Pilihan Parameter Cepat:**")
+        cols_qp = st.columns(7)
+        for idx_qp, qp_key in enumerate(QUICK_PARAMS_INSPEKTUR):
+            with cols_qp[idx_qp % 7]:
+                is_selected_qp = (qp_key == param_terpilih_final)
+                btn_lbl = f"✓ {qp_key}" if is_selected_qp else qp_key
+                st.button(
+                    btn_lbl,
+                    key=f"btn_qp_ins_{qp_key}",
+                    type="primary" if is_selected_qp else "secondary",
+                    on_click=cb_set_inspektur_param,
+                    args=(qp_key,),
+                    use_container_width=True
+                )
+
+        label_pend_ins = format_label_pendekat(pendekat_inspektur, st.session_state.keterangan_pendekat, mode="inline")
         render_inspektur_rumus_apill(
-            param_key=st.session_state["inspektur_param_terpilih"],
-            det=det_apill_pendekat,
-            label_pendekat=label_ins_pendekat
+            param_key=param_terpilih_final,
+            det=detail_apill.get(pendekat_inspektur, {}),
+            label_pendekat=f"Pendekat {label_pend_ins}"
         )
 
-        st.markdown("### 4. Perbandingan Kinerja Sebelum vs Sesudah Perencanaan APILL")
-        tab_comp1, tab_comp2 = st.tabs([
-            "📊 Perbandingan per Pendekat (Awal vs APILL)",
-            "🔄 Perbandingan Skenario Fase (2, 3 & 4 Fase)"
-        ])
+        # ----------------------------------------------------------
+        # PERBANDINGAN SKENARIO FASE (2, 3 & 4 FASE)
+        # ----------------------------------------------------------
+        st.markdown("#### 5. ⚖️ Perbandingan Skenario Pengaturan Fase (2, 3 & 4 Fase)")
+        st.caption(
+            "Membandingkan kinerja simpang (WHH, RAS, siklus Webster, DJ maksimum, panjang antrean maksimum, "
+            "RKH, NKH, tundaan rata-rata, dan LOS terburuk) untuk skenario **2 Fase**, **3 Fase**, dan **4 Fase**."
+        )
 
-        with tab_comp1:
-            df_banding = pd.DataFrame({
-                "Pendekat": df_pertama["Pendekat"],
-                "Fase APILL": df_apill["Fase"],
-                "w_H Awal (s)": df_pertama["w_H (s)"],
-                "w_H APILL (s)": df_apill["w_H (s)"],
-                "DJ Awal": df_pertama["DJ"],
-                "DJ APILL": df_apill["DJ"],
-                "ΔDJ": (df_apill["DJ"] - df_pertama["DJ"]).round(3),
-                "PA Awal (m)": df_pertama["PA (m)"],
-                "PA APILL (m)": df_apill["PA (m)"],
-                "ΔPA (m)": (df_apill["PA (m)"] - df_pertama["PA (m)"]).round(1),
-                "Tundaan Awal": df_pertama["Tundaan (s/smp)"],
-                "Tundaan APILL": df_apill["Tundaan (s/smp)"],
-                "ΔTundaan": (df_apill["Tundaan (s/smp)"] - df_pertama["Tundaan (s/smp)"]).round(2),
-                "LOS Awal": df_pertama["LOS"],
-                "LOS APILL": df_apill["LOS"]
-            })
+        df_band_fase_ui, skenario_terbaik_ui = hitung_perbandingan_skenario_fase(
+            data_input=data_input,
+            custom_emp_map=custom_emp_map,
+            pendekat_aktif=pendekat_aktif_list,
+            w_MS=float(w_ms_apill),
+            w_K=float(w_k_apill),
+            F_UK=F_UK,
+            override_L=override_L_apill,
+            override_BK=override_BK_apill,
+            override_tipe=override_tipe_apill,
+            override_siklus_manual=None,
+            daftar_fase=[2, 3, 4],
+        )
 
-            render_tabel_cantik(
-                df_banding,
-                format_cols={
-                    "w_H Awal (s)": "{:.1f}",
-                    "w_H APILL (s)": "{:.1f}",
-                    "DJ Awal": "{:.3f}",
-                    "DJ APILL": "{:.3f}",
-                    "ΔDJ": "{:+.3f}",
-                    "PA Awal (m)": "{:.1f}",
-                    "PA APILL (m)": "{:.1f}",
-                    "ΔPA (m)": "{:+.1f}",
-                    "Tundaan Awal": "{:.2f}",
-                    "Tundaan APILL": "{:.2f}",
-                    "ΔTundaan": "{:+.2f}"
-                },
-                ket_pendekat_map=st.session_state.keterangan_pendekat
+        render_tabel_cantik(
+            df_band_fase_ui,
+            format_cols={
+                "WHH (s)": "{:.1f}",
+                "RAS": "{:.3f}",
+                "Siklus Webster s (s)": "{:.1f}",
+                "Max DJ": "{:.3f}",
+                "Max PA (m)": "{:.1f}",
+                "RKH Rata-rata": "{:.3f}",
+                "Total NKH (smp)": "{:,.1f}",
+                "Tundaan Rata-rata (s/smp)": "{:.2f}",
+            }
+        )
+
+        if skenario_terbaik_ui:
+            st.markdown(
+                f"""
+                <div class="rekom-card rekom-ok">
+                    <div class="rekom-title">💡 Rekomendasi Skenario Fase Terbaik: {html_lib.escape(skenario_terbaik_ui['label'])}</div>
+                    <p style="margin-bottom:0;">Pada pengaturan <strong>{html_lib.escape(skenario_terbaik_ui['label'])}</strong>, diperoleh tundaan rata-rata <strong>{skenario_terbaik_ui['tundaan_avg']:.2f} s/smp</strong>, DJ maksimum <strong>{skenario_terbaik_ui['max_dj']:.3f}</strong>, panjang antrean maksimum <strong>{skenario_terbaik_ui['max_pa']:.1f} m</strong>, siklus Webster <strong>{skenario_terbaik_ui['siklus']:.1f} s</strong>, dan LOS terburuk <strong>{html_lib.escape(skenario_terbaik_ui['los_worst'])}</strong>.</p>
+                </div>
+                """,
+                unsafe_allow_html=True
             )
 
-            label_bar = [
-                format_label_pendekat(p, st.session_state.keterangan_pendekat, mode="newline")
-                for p in df_pertama["Pendekat"]
-            ]
-
-            plt.rcParams["text.color"] = palet_aktif["chart_text"]
-            plt.rcParams["axes.labelcolor"] = palet_aktif["chart_text"]
-            plt.rcParams["xtick.color"] = palet_aktif["chart_text"]
-            plt.rcParams["ytick.color"] = palet_aktif["chart_text"]
-
-            fig_c, (ax_c1, ax_c2) = plt.subplots(1, 2, figsize=(12, 4.3))
-            fig_c.patch.set_facecolor(palet_aktif["chart_bg"])
-            for ax in (ax_c1, ax_c2):
-                ax.set_facecolor(palet_aktif["chart_bg"])
-                ax.tick_params(colors=palet_aktif["chart_text"])
-                ax.xaxis.label.set_color(palet_aktif["chart_text"])
-                ax.yaxis.label.set_color(palet_aktif["chart_text"])
-                ax.title.set_color(palet_aktif["chart_text"])
-                ax.grid(axis="y", linestyle=":", alpha=0.55, color=palet_aktif["chart_grid"])
-                for spine in ax.spines.values():
-                    spine.set_color(palet_aktif["chart_grid"])
-
-            x_idx = np.arange(len(label_bar))
-            lebar_bar = 0.36
-
-            ax_c1.bar(x_idx - lebar_bar / 2, df_pertama["DJ"], width=lebar_bar, label="Sebelum APILL", color="#94A3B8")
-            ax_c1.bar(x_idx + lebar_bar / 2, df_apill["DJ"], width=lebar_bar, label="Setelah APILL", color=palet_aktif["primary"])
-            ax_c1.axhline(0.85, color="#DC2626", linestyle="--", label="Batas DJ = 0,85")
-            ax_c1.set_xticks(x_idx)
-            ax_c1.set_xticklabels(label_bar)
-            ax_c1.set_title("Perbandingan Derajat Kejenuhan (DJ)")
-            ax_c1.set_ylabel("DJ")
-            leg_c1 = ax_c1.legend(facecolor=palet_aktif["chart_bg"], edgecolor=palet_aktif["chart_grid"])
-            for text in leg_c1.get_texts():
-                text.set_color(palet_aktif["chart_text"])
-
-            ax_c2.bar(x_idx - lebar_bar / 2, df_pertama["Tundaan (s/smp)"], width=lebar_bar, label="Sebelum APILL", color="#94A3B8")
-            ax_c2.bar(x_idx + lebar_bar / 2, df_apill["Tundaan (s/smp)"], width=lebar_bar, label="Setelah APILL", color=palet_aktif["chart_bar_alt"])
-            ax_c2.set_xticks(x_idx)
-            ax_c2.set_xticklabels(label_bar)
-            ax_c2.set_title("Perbandingan Tundaan Rata-Rata (s/smp)")
-            ax_c2.set_ylabel("Tundaan (detik/smp)")
-            leg_c2 = ax_c2.legend(facecolor=palet_aktif["chart_bg"], edgecolor=palet_aktif["chart_grid"])
-            for text in leg_c2.get_texts():
-                text.set_color(palet_aktif["chart_text"])
-
-            plt.tight_layout()
-            st.pyplot(fig_c, clear_figure=True)
-            plt.close(fig_c)
-
-        with tab_comp2:
-            st.markdown("#### Perbandingan Skenario Jumlah Fase (2 Fase vs 3 Fase vs 4 Fase)")
-            st.caption(
-                "Membandingkan kebutuhan waktu hilang hijau total (`WHH`), rasio arus simpang (`RAS`), siklus Webster, "
-                "`Max DJ`, `Max PA`, `RKH`, `NKH`, tundaan rata-rata, dan `LOS terburuk` antar skenario fase pada kondisi arus & geometri yang sama."
-            )
-
-            df_band_fase, skenario_terbaik = hitung_perbandingan_skenario_fase(
-                data_input=data_input,
-                custom_emp_map=custom_emp_map,
-                pendekat_aktif=pendekat_aktif_list,
-                w_MS=w_ms_apill,
-                w_K=w_k_apill,
-                F_UK=F_UK,
-                override_L=override_L_apill,
-                override_BK=override_BK_apill,
-                override_tipe=override_tipe_apill,
-                override_siklus_manual=None,
-                daftar_fase=[2, 3, 4],
-            )
-
-            render_tabel_cantik(
-                df_band_fase,
-                format_cols={
-                    "WHH (s)": "{:.1f}",
-                    "RAS": "{:.3f}",
-                    "Siklus Webster s (s)": "{:.1f}",
-                    "Max DJ": "{:.3f}",
-                    "Max PA (m)": "{:.1f}",
-                    "RKH Rata-rata": "{:.3f}",
-                    "Total NKH (smp)": "{:,.1f}",
-                    "Tundaan Rata-rata (s/smp)": "{:.2f}",
-                }
-            )
-
-            if skenario_terbaik:
-                status_layak_teks = (
-                    "memenuhi batas **Max DJ ≤ 0,85**"
-                    if skenario_terbaik["layak_dj"]
-                    else f"menghasilkan **Max DJ terendah ({skenario_terbaik['max_dj']:.3f})** di antara skenario fase yang diuji"
-                )
-                st.markdown(
-                    f"""
-                    <div class="rekom-card rekom-ok">
-                        <div class="rekom-title">💡 Skenario Fase Paling Efisien: {html_lib.escape(skenario_terbaik['label'])}</div>
-                        <p style="margin-bottom:0;">Pada skenario <strong>{html_lib.escape(skenario_terbaik['label'])}</strong>, kinerja relatif paling efisien karena {status_layak_teks} dengan tundaan rata-rata <strong>{skenario_terbaik['tundaan_avg']:.2f} s/smp</strong>, panjang antrean maksimum <strong>{skenario_terbaik['max_pa']:.1f} m</strong>, siklus Webster <strong>{skenario_terbaik['siklus']:.1f} s</strong>, dan LOS terburuk <strong>{html_lib.escape(skenario_terbaik['los_worst'])}</strong>. Pertimbangkan tetap meninjau keselamatan konflik belok kanan di lapangan saat memilih antara fase terpisah dan fase bersama.</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
+        st.markdown("#### 6. Perbandingan Kinerja: Kondisi Awal vs Rencana APILL")
+        render_tabel_cantik(
+            df_banding_global,
+            format_cols={
+                "w_H Awal (s)": "{:.1f}",
+                "w_H APILL (s)": "{:.1f}",
+                "DJ Awal": "{:.3f}",
+                "DJ APILL": "{:.3f}",
+                "ΔDJ": "{:+.3f}",
+                "PA Awal (m)": "{:.1f}",
+                "PA APILL (m)": "{:.1f}",
+                "ΔPA (m)": "{:+.1f}",
+                "Tundaan Awal": "{:.2f}",
+                "Tundaan APILL": "{:.2f}",
+                "ΔTundaan": "{:+.2f}",
+            },
+            ket_pendekat_map=st.session_state.keterangan_pendekat
+        )
 
     # ==========================================================
-    # MODE 4: RUMUS-RUMUS PKJI & MATERI LENGKAP
+    # MODE 4: MATERI, RUMUS PKJI, CONTOH SOAL & QUOTE ANTI BURNOUT
     # ==========================================================
     else:
-        st.subheader("📚 Mode 4 — Referensi Rumus & Materi Lengkap Perencanaan Simpang APILL (PKJI)")
-        st.caption(
-            "Ringkasan konseptual dan matematis sesuai Pedoman Kapasitas Jalan Indonesia (PKJI) untuk analisis simpang bersinyal."
-        )
+        st.subheader("📚 Mode 4 — Materi & Rumus-Rumus Perhitungan PKJI")
 
         st.markdown(
             """
             <div class="materi-card">
-                <h4>1. Konsep Dasar Simpang Bersinyal (APILL) & Pedoman PKJI</h4>
-                <p>Alat Pemberi Isyarat Lalu Lintas (APILL) mengatur pergerakan arus lalu lintas yang saling berpotongan pada suatu simpang melalui pembagian <strong>fase sinyal</strong> dan <strong>waktu hijau (w_H)</strong>. Tujuan utama perencanaan APILL adalah meningkatkan keselamatan lalu lintas, mengurangi konflik titik potong, menjaga derajat kejenuhan (DJ) tetap pada batas yang dapat diterima, serta mengendalikan panjang antrean dan tundaan.</p>
-                <p style="margin-bottom:0;">Dalam pedoman PKJI, analisis kinerja simpang bersinyal meninjau aspek geometrik pendekat, komposisi dan arus lalu lintas dalam satuan <strong>smp/jam</strong>, kapasitas pendekat berdasarkan arus jenuh dan rasio waktu hijau, derajat kejenuhan (DJ), antrean kendaraan (NQ dan PA), rasio serta jumlah kendaraan henti (RKH dan NKH), tundaan lalu lintas dan tundaan geometrik, hingga penentuan <strong>Tingkat Pelayanan (Level of Service / LOS)</strong>.</p>
+                <h4>📖 Pengantar Pedoman Kapasitas Jalan Indonesia (PKJI) — Simpang Bersinyal</h4>
+                <p><strong>PKJI (Pedoman Kapasitas Jalan Indonesia)</strong> merupakan acuan teknis untuk mengevaluasi dan merencanakan kinerja operasional jalan serta persimpangan di Indonesia. Pada persimpangan bersinyal (APILL), pergerakan lalu lintas diatur menggunakan fase sinyal agar konflik antar-arus dapat dikendalikan dan kapasitas simpang dimanfaatkan secara terukur.</p>
+                <p><strong>Konsep Utama:</strong></p>
+                <ul>
+                    <li><strong>Arus Lalu Lintas (Q):</strong> Seluruh kendaraan bermotor dan tak bermotor yang melewati pendekat dikonversi ke satuan mobil penumpang (<strong>smp</strong>) menggunakan ekivalensi mobil penumpang (<strong>eMP</strong>) sesuai tipe pendekat (<strong>P</strong> = terlindung, <strong>O</strong> = terlawan).</li>
+                    <li><strong>Lebar Efektif (L_E) &amp; Kapasitas (C):</strong> Lebar pendekat efektif menentukan arus jenuh dasar (<strong>J_0</strong>) dan arus jenuh tersesuaikan (<strong>J</strong>), yang kemudian dikalikan dengan rasio waktu hijau terhadap waktu siklus (<strong>w_H / c_s</strong>) untuk memperoleh kapasitas pendekat (<strong>C</strong>).</li>
+                    <li><strong>Derajat Kejenuhan (DJ):</strong> Rasio <strong>Q / C</strong> yang menjadi indikator utama tingkat pembebanan lalu lintas (batas acuan umum <strong>DJ ≤ 0,85</strong>).</li>
+                    <li><strong>Antrean, Kendaraan Henti, Tundaan &amp; LOS:</strong> Menggambarkan panjang barisan kendaraan (<strong>PA</strong>), jumlah kendaraan yang berhenti (<strong>NKH</strong>), waktu tundaan rata-rata (<strong>T</strong>), serta tingkat pelayanan (<strong>Level of Service / LOS</strong> dari A hingga F).</li>
+                </ul>
             </div>
             """,
             unsafe_allow_html=True
         )
 
+        st.markdown("### 📐 Kumpulan Rumus & Penjelasan Variabel")
+
+        with st.expander("1. Konversi Arus Lalu Lintas ke Satuan Mobil Penumpang (smp)", expanded=True):
+            st.latex(r"Q = \sum (N_i \times eMP_i) = (MP \times eMP_{MP}) + (KB \times eMP_{KB}) + (SM \times eMP_{SM}) + (KTB \times eMP_{KTB})")
+            st.markdown(
+                "* **MP:** Mobil Penumpang | **KB:** Kendaraan Berat | **SM:** Sepeda Motor | **KTB:** Kendaraan Tidak Bermotor.\n"
+                "* Nilai **eMP** menyesuaikan jenis kendaraan dan tipe pendekat (**P** = Terlindung, **O** = Terlawan)."
+            )
+
+        with st.expander("2. Lebar Efektif (L_E), Arus Jenuh (J_0 & J) dan Kapasitas (C)", expanded=True):
+            st.latex(r"L_E = L - L_{BKiJT} \qquad ; \qquad J_0 = 600 \times L_E \qquad ; \qquad J = J_0 \times F_{UK}")
+            st.latex(r"C = J \times \frac{w_H}{c_s}")
+            st.markdown(
+                "* **L_E:** Lebar efektif pendekat (m) | **L:** Lebar pendekat (m) | **L_BKiJT:** Lebar bagian jalan untuk Belok Kiri Jalan Terus (m).\n"
+                "* **J_0:** Arus jenuh dasar (smp/jam hijau) | **F_UK:** Faktor penyesuaian ukuran kota | **J:** Arus jenuh tersesuaikan (smp/jam hijau).\n"
+                "* **w_H:** Waktu hijau efektif (detik) | **c_s:** Waktu siklus (detik) | **C:** Kapasitas pendekat (smp/jam)."
+            )
+
+        with st.expander("3. Derajat Kejenuhan (DJ), Antrean (NQ & PA), Kendaraan Henti (NKH) & Tundaan (LOS)", expanded=True):
+            st.latex(r"DJ = \frac{Q}{C}")
+            st.latex(r"NQ_1 = 0{,}25 \times C \left[(DJ - 1) + \sqrt{(DJ - 1)^2 + \frac{8(DJ - 0{,}5)}{C}}\right] \quad (\text{untuk } DJ > 0{,}5)")
+            st.latex(r"NQ_2 = \frac{1 - (w_H / c_s)}{1 - \min(1;\ DJ \cdot w_H / c_s)} \times \frac{Q}{3600} \times (c_s - w_H) \qquad ; \qquad NQ_{\text{total}} = NQ_1 + NQ_2")
+            st.latex(r"PA = \frac{NQ_{\text{total}} \times 20}{L_E} \qquad ; \qquad RKH = 0{,}9 \times \frac{1 - (w_H / c_s)}{1 - \min(1;\ DJ \cdot w_H / c_s)} \qquad ; \qquad NKH = Q \times RKH")
+            st.latex(r"T_{LL} = \frac{0{,}5 \times c_s \times (1 - w_H/c_s)^2}{1 - \min(1;\ DJ \cdot w_H/c_s)} + \frac{NQ_1 \times 3600}{C} \qquad ; \qquad T_G = (1 - RKH) \times 4 + RKH \times 6 \qquad ; \qquad T_{\text{total}} = T_{LL} + T_G")
+            st.markdown(
+                "* **Ambang Batas DJ:** Umumnya **DJ ≤ 0,85** menjadi acuan kinerja yang masih dapat diterima; bila **DJ > 0,85** berpotensi terjadi antrean panjang dan ketidakstabilan arus.\n"
+                "* **Klasifikasi LOS (Tingkat Pelayanan) Berdasarkan Tundaan Rata-Rata (T_total):**\n"
+                "  * **LOS A:** ≤ 5,0 detik/smp\n"
+                "  * **LOS B:** > 5,0 – 15,0 detik/smp\n"
+                "  * **LOS C:** > 15,0 – 25,0 detik/smp\n"
+                "  * **LOS D:** > 25,0 – 40,0 detik/smp\n"
+                "  * **LOS E:** > 40,0 – 60,0 detik/smp\n"
+                "  * **LOS F:** > 60,0 detik/smp"
+            )
+
+        st.markdown("### ✏️ Contoh Soal & Pembahasan Langkah demi Langkah")
+        with st.expander("Lihat Contoh Soal Perhitungan Pendekat Simpang Bersinyal", expanded=False):
+            st.markdown(
+                "**Soal:** Suatu pendekat tipe **P** memiliki lebar pendekat **L = 7,0 m**, **L_BKiJT = 0 m**, waktu hijau **w_H = 25 detik**, waktu siklus **c_s = 80 detik**, dan faktor ukuran kota **F_UK = 1,00**. "
+                "Arus lalu lintas per jam tercatat: **MP = 500 kend**, **KB = 40 kend**, **SM = 900 kend**, **KTB = 0 kend**, dengan **eMP: MP = 1,0; KB = 1,3; SM = 0,2; KTB = 0,0**. "
+                "Hitunglah **Q**, **L_E**, **J**, **C**, dan **DJ**!"
+            )
+            render_kotak_hitungan([
+                "1) Q  = (500 × 1,0) + (40 × 1,3) + (900 × 0,2) + (0 × 0,0) = 500 + 52 + 180 + 0 = 732,0 smp/jam",
+                "2) L_E = 7,0 - 0,0 = 7,00 m",
+                "3) J_0 = 600 × 7,00 = 4.200,0 smp/jam hijau  -->  J = 4.200,0 × 1,00 = 4.200,0 smp/jam hijau",
+                "4) C  = 4.200,0 × (25 / 80) = 1.312,5 smp/jam",
+                "5) DJ = 732,0 / 1.312,5 = 0,558  (≤ 0,85, kapasitas masih mencukupi)"
+            ])
+
+        st.markdown("### 🌱 Jeda Sejenak & Semangat Belajar")
         st.markdown(
-            """
-            <div class="materi-card">
-                <h4>2. Lebar Pendekat, BKiJT & Lebar Efektif (L_E)</h4>
-                <p><strong>Lebar pendekat (L)</strong> diukur dari batas kiri/kanan perkerasan yang digunakan untuk pergerakan masuk simpang. Apabila terdapat lajur/bagian pendekat khusus <strong>Belok Kiri Jalan Terus (BKiJT)</strong> yang terpisah dan tidak terganggu antrean fase utama, lebar tersebut diperhitungkan terhadap lebar pendekat sesuai ketentuan PKJI.</p>
-                <p style="margin-bottom:0;"><strong>Lebar efektif (L_E)</strong> merepresentasikan lebar bagian pendekat yang benar-benar efektif melayani arus berangkat selama fase hijau berlangsung, yang menjadi dasar penentuan arus jenuh dasar (J_0) dan panjang antrean (PA).</p>
+            f"""
+            <div class="quote-box">
+                <p>"{html_lib.escape(st.session_state.quote_sesi_ini)}"</p>
             </div>
             """,
             unsafe_allow_html=True
         )
-        st.latex(r"L_E = L - L_{BKiJT}")
-
-        st.markdown(
-            """
-            <div class="materi-card">
-                <h4>3. Konversi Arus Lalu Lintas ke Satuan Mobil Penumpang (smp)</h4>
-                <p>Karena karakteristik ukuran, dinamika percepatan, dan ruang jalan tiap jenis kendaraan berbeda, volume kendaraan per interval/jam dikonversi ke <strong>satuan mobil penumpang (smp)</strong> menggunakan nilai <strong>ekivalensi mobil penumpang (eMP)</strong>. Nilai eMP dipengaruhi oleh tipe pendekat—<strong>Terlindung (P)</strong> dengan arus belok kanan terpisah dari arus berlawanan, atau <strong>Terlawan (O)</strong> dengan arus belok kanan memotong arus berlawanan—serta kondisi geometrik/operasional pendekat.</p>
-                <p style="margin-bottom:0;">Kategori kendaraan yang ditinjau meliputi Kendaraan Ringan / Mobil Penumpang (MP), Kendaraan Berat (KB), Sepeda Motor (SM), dan Kendaraan Tidak Bermotor (KTB).</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.latex(r"Q = (N_{MP} \times e_{MP}) + (N_{KB} \times e_{KB}) + (N_{SM} \times e_{SM}) + (N_{KTB} \times e_{KTB})")
-
-        st.markdown(
-            """
-            <div class="materi-card">
-                <h4>4. Arus Jenuh Dasar (J_0), Faktor Penyesuaian & Arus Jenuh Tersesuaikan (J)</h4>
-                <p><strong>Arus jenuh dasar (J_0)</strong> menyatakan besarnya arus berangkat maksimum per satuan waktu hijau pada kondisi ideal yang sebanding dengan lebar efektif pendekat (L_E). Selanjutnya, nilai tersebut disesuaikan dengan faktor penyesuaian kondisi lingkungan dan geometrik—seperti <strong>faktor ukuran kota (F_UK)</strong>—untuk memperoleh <strong>arus jenuh tersesuaikan (J)</strong>.</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.latex(r"J_0 = 600 \times L_E \qquad ; \qquad J = J_0 \times F_{UK}")
-
-        st.markdown(
-            """
-            <div class="materi-card">
-                <h4>5. Waktu Siklus, Waktu Hijau Efektif, Kapasitas (C) & Derajat Kejenuhan (DJ)</h4>
-                <p><strong>Waktu siklus (c_s)</strong> adalah selang waktu untuk satu urutan lengkap indikasi sinyal (seluruh fase). Di dalam tiap fase terdapat waktu hijau efektif (w_H) serta waktu antar-hijau yang terdiri dari waktu kuning (w_K) dan waktu merah semua (w_MS) sehingga membentuk <strong>waktu hilang (WHH)</strong>.</p>
-                <p style="margin-bottom:0;"><strong>Kapasitas pendekat (C)</strong> merupakan arus maksimum yang dapat dipertahankan melalui pendekat selama fase hijau, sedangkan <strong>derajat kejenuhan (DJ)</strong> adalah rasio arus terhadap kapasitas. Dalam pedoman PKJI, nilai <strong>DJ ≤ 0,85</strong> menjadi acuan batas kelayakan operasional agar antrean dan tundaan tidak meningkat secara tidak terkendali.</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.latex(r"WHH = n_{\text{fase}} \times (w_{MS} + w_K) \qquad ; \qquad C = J \times \frac{w_H}{c_s} \qquad ; \qquad DJ = \frac{Q}{C}")
-
-        st.markdown(
-            """
-            <div class="materi-card">
-                <h4>6. Antrean Kendaraan (NQ & PA), Kendaraan Henti (RKH & NKH), Tundaan & LOS</h4>
-                <p>Antrean pada pendekat bersinyal terdiri atas komponen antrean akibat kelebihan kapasitas/kejenuhan (NQ_1) dan antrean acak/sisa siklus akibat kedatangan kendaraan saat sinyal merah (NQ_2), yang dijumlahkan menjadi <strong>NQ_total</strong> lalu dikonversi menjadi <strong>panjang antrean (PA)</strong> dalam meter.</p>
-                <p style="margin-bottom:0;"><strong>Rasio kendaraan henti (RKH)</strong> menyatakan proporsi kendaraan yang harus berhenti akibat sinyal merah/antrean, dan dikalikan arus Q menghasilkan <strong>jumlah kendaraan henti (NKH)</strong>. <strong>Tundaan total (T)</strong> merupakan gabungan tundaan lalu lintas (T_LL) dan tundaan geometrik (T_G), yang menjadi dasar penentuan kelas <strong>Tingkat Pelayanan (LOS A–F)</strong>.</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-        st.latex(r"NQ_{\text{total}} = NQ_1 + NQ_2 \qquad ; \qquad PA = \frac{NQ_{\text{total}} \times 20}{L_E}")
-        st.latex(r"NKH = Q \times RKH \qquad ; \qquad T_{\text{total}} = T_{LL} + T_G")
-
-        df_los = pd.DataFrame({
-            "Kategori LOS": ["A", "B", "C", "D", "E", "F"],
-            "Tundaan Rata-Rata (detik/smp)": ["≤ 5,0", "> 5,0 – 15,0", "> 15,0 – 25,0", "> 25,0 – 40,0", "> 40,0 – 60,0", "> 60,0"],
-            "Karakteristik Operasional Singkat": [
-                "Arus bebas, tundaan sangat kecil",
-                "Arus stabil, tundaan rendah",
-                "Arus stabil, pergerakan mulai dipengaruhi antrean",
-                "Mendekati arus tidak stabil, tundaan cukup terasa",
-                "Arus pada/mendekati kapasitas, tundaan tinggi",
-                "Arus terhambat / macet berat, tundaan sangat tinggi"
-            ]
-        })
-        render_tabel_cantik(df_los)
-
-    # ==========================================================
-    # CATATAN PENUTUP / ANTI-BURNOUT DI BAGIAN PALING BAWAH
-    # ==========================================================
-    st.divider()
-    st.caption("💬 Catatan Jeda & Semangat Belajar")
-    st.markdown(
-        f"""
-        <div class="quote-box">
-            <p>“{html_lib.escape(st.session_state.quote_sesi_ini)}”</p>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-    _, col_qbtn = st.columns([4.5, 1.2])
-    with col_qbtn:
-        if st.button("✨ Kutipan Lain", key="btn_ganti_quote", use_container_width=True):
+        if st.button("✨ Ganti Quote Semangat", key="btn_ganti_quote"):
             st.session_state.quote_sesi_ini = pilih_quote_berbeda(st.session_state.quote_sesi_ini)
             st.rerun()
