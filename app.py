@@ -8,6 +8,8 @@ import json
 import random
 import html as html_lib
 from datetime import date, datetime
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 # ==========================================
 # KONFIGURASI HALAMAN STREAMLIT
@@ -284,7 +286,6 @@ def terapkan_tema(is_dark: bool):
     st.markdown(
         f"""
         <style>
-        /* Latar belakang utama & garis koordinat halus */
         .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
             background-color: {palet['bg_main']} !important;
             background-image:
@@ -340,7 +341,6 @@ def terapkan_tema(is_dark: bool):
             color: {palet['text_main']} !important;
         }}
 
-        /* Sidebar */
         [data-testid="stSidebar"], [data-testid="stSidebar"] > div, [data-testid="stSidebarContent"] {{
             background-color: {palet['bg_secondary']} !important;
             color: {palet['text_main']} !important;
@@ -348,7 +348,6 @@ def terapkan_tema(is_dark: bool):
             z-index: 2;
         }}
 
-        /* Tipografi umum (judul, paragraf, label, caption, radio, checkbox) */
         h1, h2, h3, h4, h5, h6,
         .stApp p, .stApp label, .stApp li,
         [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
@@ -368,14 +367,12 @@ def terapkan_tema(is_dark: bool):
             color: inherit;
         }}
 
-        /* Placeholder input */
         input::placeholder, textarea::placeholder {{
             color: {palet['placeholder']} !important;
             opacity: 1 !important;
             -webkit-text-fill-color: {palet['placeholder']} !important;
         }}
 
-        /* Input teks, angka, tanggal, selectbox, multiselect */
         [data-testid="stTextInput"] input,
         [data-testid="stNumberInput"] input,
         [data-testid="stDateInput"] input,
@@ -407,7 +404,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Tombol +/- pada number_input */
         [data-testid="stNumberInput"] button,
         [data-testid="stNumberInput"] button svg {{
             background-color: {palet['bg_card_alt']} !important;
@@ -416,7 +412,6 @@ def terapkan_tema(is_dark: bool):
             border-color: {palet['border']} !important;
         }}
 
-        /* Dropdown menu pop-up (Selectbox / Multiselect / Calendar Popover) */
         [data-baseweb="popover"],
         [data-baseweb="popover"] > div,
         [data-baseweb="menu"],
@@ -444,7 +439,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Radio group & Checkbox */
         div[role="radiogroup"] {{
             background-color: {palet['bg_card']} !important;
             border: 1px solid {palet['border']} !important;
@@ -458,7 +452,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Expander */
         [data-testid="stExpander"],
         [data-testid="stExpander"] > details,
         [data-testid="stExpander"] summary,
@@ -475,7 +468,6 @@ def terapkan_tema(is_dark: bool):
             fill: {palet['text_main']} !important;
         }}
 
-        /* Tabs */
         [data-baseweb="tab-list"] {{
             background-color: transparent !important;
             border-bottom: 1px solid {palet['border']} !important;
@@ -505,7 +497,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Alert / Info / Success / Warning / Error */
         [data-testid="stAlert"], [data-testid="stAlert"] > div,
         [data-testid="stNotification"], [data-testid="stNotification"] > div {{
             background-color: {palet['alert_bg']} !important;
@@ -519,22 +510,32 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['alert_text']} !important;
         }}
 
-        /* Metric */
+        /* REVISI 1: Kartu Metrik Anti-Terpotong */
         [data-testid="stMetric"] {{
             background-color: {palet['bg_card']} !important;
             border: 1px solid {palet['border']} !important;
             border-left: 5px solid {palet['primary']} !important;
             border-radius: 12px !important;
-            padding: 14px 18px !important;
+            padding: 14px 16px !important;
+            overflow: visible !important;
+            min-width: 0 !important;
         }}
         [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p, [data-testid="stMetricLabel"] div {{
             color: {palet['text_muted']} !important;
             font-weight: 700 !important;
+            font-size: 0.85rem !important;
             -webkit-text-fill-color: {palet['text_muted']} !important;
+            white-space: normal !important;
+            line-height: 1.3 !important;
         }}
-        [data-testid="stMetricValue"], [data-testid="stMetricValue"] div {{
+        [data-testid="stMetricValue"], [data-testid="stMetricValue"] > div {{
             color: {palet['text_main']} !important;
             font-weight: 800 !important;
+            font-size: clamp(1.02rem, 1.42vw, 1.35rem) !important;
+            line-height: 1.25 !important;
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
         [data-testid="stMetricDelta"] {{
@@ -542,16 +543,18 @@ def terapkan_tema(is_dark: bool):
             border: 1px solid {palet['border']} !important;
             border-radius: 999px !important;
             padding: 2px 10px !important;
+            margin-top: 4px !important;
             width: fit-content !important;
+            max-width: 100% !important;
         }}
         [data-testid="stMetricDelta"] span, [data-testid="stMetricDelta"] svg {{
             color: {palet['text_main']} !important;
             fill: {palet['text_main']} !important;
-            font-weight: 800 !important;
+            font-weight: 700 !important;
+            font-size: 0.78rem !important;
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Form */
         [data-testid="stForm"] {{
             background-color: {palet['bg_card']} !important;
             border: 1px solid {palet['border']} !important;
@@ -559,7 +562,6 @@ def terapkan_tema(is_dark: bool):
             padding: 24px !important;
         }}
 
-        /* Tombol standar & download button */
         .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{
             border-radius: 10px !important;
             border: 1px solid {palet['border']} !important;
@@ -584,7 +586,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['primary_text']} !important;
         }}
 
-        /* Tombol primary */
         button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{
             background-color: {palet['primary']} !important;
             color: {palet['primary_text']} !important;
@@ -600,14 +601,17 @@ def terapkan_tema(is_dark: bool):
             border-color: {palet['primary_hover']} !important;
         }}
 
-        /* DataFrame / DataEditor wrapper */
-        [data-testid="stDataFrame"], [data-testid="stDataEditor"] {{
+        /* REVISI 2: Styling DataFrame & DataEditor / Tabel Input Data Awal */
+        [data-testid="stDataFrame"], [data-testid="stDataEditor"],
+        [data-testid="stDataFrame"] > div, [data-testid="stDataEditor"] > div,
+        [data-testid="stDataFrame"] iframe, [data-testid="stDataEditor"] iframe {{
             background-color: {palet['bg_card']} !important;
-            border: 1px solid {palet['border']} !important;
+            color: {palet['text_main']} !important;
+            border-color: {palet['border']} !important;
             border-radius: 12px !important;
+            color-scheme: {'dark' if is_dark else 'light'} !important;
         }}
 
-        /* Kotak hitungan / rumus */
         .calc-box {{
             background-color: {palet['bg_calc']} !important;
             border: 1.5px solid {palet['border']} !important;
@@ -631,7 +635,6 @@ def terapkan_tema(is_dark: bool):
             font-weight: 800 !important;
         }}
 
-        /* Kartu rekomendasi APILL */
         .rekom-card {{
             background-color: {palet['bg_card']} !important;
             color: {palet['text_main']} !important;
@@ -659,7 +662,6 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
 
-        /* Tabel HTML kustom */
         .pkji-table-wrap {{
             width: 100%;
             overflow-x: auto;
@@ -681,7 +683,7 @@ def terapkan_tema(is_dark: bool):
             -webkit-text-fill-color: {palet['table_head_text']} !important;
             font-weight: 700;
             text-align: center;
-            padding: 12px 10px;
+            padding: 12px 12px;
             border-bottom: 2px solid {palet['border']};
             white-space: nowrap;
         }}
@@ -697,7 +699,7 @@ def terapkan_tema(is_dark: bool):
         table.pkji-table tbody td {{
             color: {palet['text_main']} !important;
             -webkit-text-fill-color: {palet['text_main']} !important;
-            padding: 10px 10px;
+            padding: 10px 12px;
             border-bottom: 1px solid {palet['border']};
             text-align: center;
             white-space: nowrap;
@@ -717,7 +719,6 @@ def terapkan_tema(is_dark: bool):
             margin-top: 2px;
         }}
 
-        /* Badge status/nilai */
         span.badge {{
             display: inline-block;
             padding: 3px 10px;
@@ -750,7 +751,6 @@ def terapkan_tema(is_dark: bool):
             border: 1px solid #7DD3FC;
         }}
 
-        /* Kartu materi & quote */
         .materi-card {{
             background-color: {palet['bg_card']} !important;
             color: {palet['text_main']} !important;
@@ -820,11 +820,11 @@ def render_tabel_cantik(df: pd.DataFrame, format_cols: dict = None, ket_pendekat
                     )
                 else:
                     cell_content = html_lib.escape(arah)
-            elif col_str in ("LOS", "LOS Awal", "LOS Evaluasi", "LOS APILL") and str(val) in ("A", "B", "C", "D", "E", "F"):
+            elif col_str in ("LOS", "LOS Awal", "LOS Evaluasi", "LOS APILL", "LOS Terburuk") and str(val) in ("A", "B", "C", "D", "E", "F"):
                 huruf = str(val)
                 cls = "badge-ok" if huruf in ("A", "B") else ("badge-warn" if huruf in ("C", "D") else "badge-bad")
                 cell_content = f'<span class="badge {cls}">{huruf}</span>'
-            elif col_str in ("DJ", "DJ Awal", "DJ Eval", "DJ Evaluasi", "DJ APILL") and isinstance(val, (int, float)):
+            elif col_str in ("DJ", "DJ Awal", "DJ Eval", "DJ Evaluasi", "DJ APILL", "Max DJ") and isinstance(val, (int, float)):
                 cls = "badge-bad" if val > 0.85 else ("badge-warn" if val > 0.75 else "badge-ok")
                 cell_content = f'<span class="badge {cls}">{val:.3f}</span>'
             elif col_str == "Status DJ":
@@ -858,9 +858,305 @@ def siapkan_df_excel_dengan_keterangan(df: pd.DataFrame, ket_map: dict) -> pd.Da
     df_out = df.copy()
     if "Pendekat" in df_out.columns:
         df_out["Pendekat"] = df_out["Pendekat"].apply(
-            lambda x: format_label_pendekat(str(x), ket_map, mode="newline") if str(x) in SEMUA_PENDEKAT else x
+            lambda x: format_label_pendekat(str(x), ket_map, mode="inline") if str(x) in SEMUA_PENDEKAT else x
         )
     return df_out
+
+
+# ==========================================
+# REVISI 3: EKSPOR EXCEL TERSTRUKTUR & BERWARNA
+# ==========================================
+def buat_workbook_excel_terstruktur(
+    identitas: dict,
+    tgl_tampil: str,
+    info_tipe_simpang: str,
+    daftar_pendekat_ket: str,
+    jml_interval: int,
+    durasi_menit: int,
+    ukuran_kota: str,
+    F_UK: float,
+    c_s_awal: float,
+    w_hh_awal: float,
+    df_input_geometri: pd.DataFrame,
+    df_interval_raw: pd.DataFrame,
+    df_konversi: pd.DataFrame,
+    apill_data: dict,
+    df_apill: pd.DataFrame,
+    df_kinerja_awal: pd.DataFrame,
+    df_perbandingan: pd.DataFrame,
+    df_band_fase: pd.DataFrame,
+    ringkasan_rekomendasi: str,
+) -> bytes:
+    wb = io.BytesIO()
+
+    fill_title = PatternFill("solid", fgColor="0F4C81")
+    fill_subtitle = PatternFill("solid", fgColor="DCEBFA")
+    fill_sec_hdr = PatternFill("solid", fgColor="1E3A5F")
+    fill_tbl_hdr = PatternFill("solid", fgColor="16587B")
+    fill_zebra = PatternFill("solid", fgColor="F4F8FC")
+    fill_white = PatternFill("solid", fgColor="FFFFFF")
+    fill_total = PatternFill("solid", fgColor="E2ECF7")
+
+    fill_ok = PatternFill("solid", fgColor="DCFCE7")
+    font_ok = Font(name="Calibri", size=10, bold=True, color="14532D")
+    fill_warn = PatternFill("solid", fgColor="FEF3C7")
+    font_warn = Font(name="Calibri", size=10, bold=True, color="78350F")
+    fill_bad = PatternFill("solid", fgColor="FEE2E2")
+    font_bad = Font(name="Calibri", size=10, bold=True, color="7F1D1D")
+
+    font_title = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    font_subtitle = Font(name="Calibri", size=10, italic=True, color="0F172A")
+    font_sec_hdr = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    font_tbl_hdr = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+    font_body = Font(name="Calibri", size=10, bold=False, color="0F172A")
+    font_body_bold = Font(name="Calibri", size=10, bold=True, color="0F172A")
+
+    thin_side = Side(border_style="thin", color="CBD5E1")
+    med_navy = Side(border_style="medium", color="0F4C81")
+    border_cell = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+    border_hdr = Border(left=thin_side, right=thin_side, top=med_navy, bottom=med_navy)
+
+    def format_number_by_col(col_name: str, cell):
+        name_l = str(col_name).lower()
+        if any(k in name_l for k in ["dj", "rq/j", "rf", "rkh", "ras"]):
+            cell.number_format = "0.000"
+        elif any(k in name_l for k in ["tundaan", "t_ll", "t_g", "nq", "l_e", "le", "emp"]):
+            cell.number_format = "0.00"
+        elif any(k in name_l for k in ["(s)", "whh", "siklus", "w_h", "pa (m)", "c (smp", "j (smp", "j_0", "q (smp", "nkh"]):
+            cell.number_format = "#,##0.0"
+        elif any(k in name_l for k in ["(kend)", "mp", "kb", "sm", "ktb"]) and "(smp)" not in name_l:
+            cell.number_format = "#,##0"
+
+    def apply_status_style(col_name: str, val, cell):
+        c_str = str(col_name)
+        if c_str in ("LOS", "LOS Awal", "LOS APILL", "LOS Terburuk"):
+            v = str(val).strip()
+            if v in ("A", "B"):
+                cell.fill = fill_ok
+                cell.font = font_ok
+            elif v in ("C", "D"):
+                cell.fill = fill_warn
+                cell.font = font_warn
+            elif v in ("E", "F"):
+                cell.fill = fill_bad
+                cell.font = font_bad
+        elif c_str in ("DJ", "DJ Awal", "DJ APILL", "Max DJ") and isinstance(val, (int, float)):
+            if val > 0.85:
+                cell.fill = fill_bad
+                cell.font = font_bad
+            elif val > 0.75:
+                cell.fill = fill_warn
+                cell.font = font_warn
+            else:
+                cell.fill = fill_ok
+                cell.font = font_ok
+        elif c_str == "Status DJ":
+            if "Kritis" in str(val):
+                cell.fill = fill_bad
+                cell.font = font_bad
+            else:
+                cell.fill = fill_ok
+                cell.font = font_ok
+
+    def auto_fit_columns(ws, min_w=12, max_w=46):
+        for col_idx in range(1, ws.max_column + 1):
+            col_letter = get_column_letter(col_idx)
+            max_len = 0
+            for row_idx in range(5, ws.max_row + 1):
+                v = ws.cell(row=row_idx, column=col_idx).value
+                if v is not None:
+                    lines = str(v).split("\n")
+                    for ln in lines:
+                        max_len = max(max_len, len(ln))
+            ws.column_dimensions[col_letter].width = max(min_w, min(max_w, max_len + 5))
+
+    def add_banner(ws, judul: str, subjudul: str, n_cols: int):
+        end_col = get_column_letter(max(n_cols, 4))
+        ws.merge_cells(f"A1:{end_col}1")
+        ws["A1"] = judul
+        ws["A1"].font = font_title
+        ws["A1"].fill = fill_title
+        ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[1].height = 28
+
+        ws.merge_cells(f"A2:{end_col}2")
+        ws["A2"] = subjudul
+        ws["A2"].font = font_subtitle
+        ws["A2"].fill = fill_subtitle
+        ws["A2"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[2].height = 20
+        ws.row_dimensions[3].height = 10
+
+    def write_table_block(ws, start_row: int, section_title: str, df_tbl: pd.DataFrame, highlight_last_row: bool = False) -> int:
+        n_cols = max(len(df_tbl.columns), 2)
+        end_col = get_column_letter(n_cols)
+
+        ws.merge_cells(start_row=start_row, start_column=1, end_row=start_row, end_column=n_cols)
+        sec_cell = ws.cell(row=start_row, column=1, value=section_title)
+        sec_cell.font = font_sec_hdr
+        sec_cell.fill = fill_sec_hdr
+        sec_cell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[start_row].height = 24
+
+        hdr_row = start_row + 1
+        ws.row_dimensions[hdr_row].height = 24
+        for c_idx, col_name in enumerate(df_tbl.columns, start=1):
+            hc = ws.cell(row=hdr_row, column=c_idx, value=str(col_name))
+            hc.font = font_tbl_hdr
+            hc.fill = fill_tbl_hdr
+            hc.border = border_hdr
+            hc.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+        curr_row = hdr_row + 1
+        total_rows = len(df_tbl)
+        for r_idx, (_, row_data) in enumerate(df_tbl.iterrows()):
+            ws.row_dimensions[curr_row].height = 20
+            is_total_row = highlight_last_row and (r_idx == total_rows - 1)
+            row_fill = fill_total if is_total_row else (fill_zebra if r_idx % 2 == 1 else fill_white)
+
+            for c_idx, col_name in enumerate(df_tbl.columns, start=1):
+                val = row_data[col_name]
+                cell = ws.cell(row=curr_row, column=c_idx, value=val)
+                cell.fill = row_fill
+                cell.border = border_cell
+                cell.font = font_body_bold if (is_total_row or c_idx == 1) else font_body
+
+                if isinstance(val, (int, float)):
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                    format_number_by_col(col_name, cell)
+                else:
+                    cell.alignment = Alignment(horizontal="left" if c_idx == 1 else "center", vertical="center", wrap_text=True)
+
+                apply_status_style(col_name, val, cell)
+
+            curr_row += 1
+
+        return curr_row + 1
+
+    with pd.ExcelWriter(wb, engine="openpyxl") as writer:
+        book = writer.book
+
+        # Sheet 1: Ringkasan & Identitas
+        ws1 = book.create_sheet(title="Ringkasan & Identitas")
+        add_banner(
+            ws1,
+            f"LAPORAN ANALISIS & PERENCANAAN SIMPANG APILL — {identitas.get('nama_simpang') or 'SIMPANG'}",
+            f"Pedoman Kapasitas Jalan Indonesia (PKJI 2023) | {info_tipe_simpang} | Dicetak: {datetime.now().strftime('%d-%m-%Y %H:%M')}",
+            4
+        )
+
+        df_id_tbl = pd.DataFrame({
+            "Parameter Survei": [
+                "Nama Simpang", "Tipe Simpang", "Pendekat Aktif", "Ruas Jalan",
+                "Kota / Kabupaten", "Tanggal Survei", "Jam Survei", "Kondisi Cuaca",
+                "Surveyor", "Interval Pencatatan", "Ukuran Kota (Juta Jiwa)",
+                "Faktor Penyesuaian Ukuran Kota (F_UK)", "Waktu Siklus Estimasi (s)",
+                "Waktu Hilang Awal (s)", "Siklus Webster Terpilih (s)"
+            ],
+            "Nilai / Keterangan": [
+                identitas.get("nama_simpang", "-"),
+                info_tipe_simpang,
+                daftar_pendekat_ket,
+                identitas.get("ruas_jalan", "-"),
+                identitas.get("kota", "-"),
+                tgl_tampil,
+                identitas.get("jam_survei", "-"),
+                identitas.get("cuaca", "-"),
+                identitas.get("surveyor", "-"),
+                f"{jml_interval} interval × {durasi_menit} menit ({jml_interval * durasi_menit} menit)",
+                ukuran_kota,
+                round(F_UK, 2),
+                round(c_s_awal, 1),
+                round(w_hh_awal, 1),
+                round(apill_data["s_terpilih"], 1)
+            ]
+        })
+        next_r1 = write_table_block(ws1, 4, "1. IDENTITAS SURVEI & PARAMETER UMUM SIMPANG", df_id_tbl)
+
+        ws1.merge_cells(start_row=next_r1, start_column=1, end_row=next_r1, end_column=4)
+        rec_hdr = ws1.cell(row=next_r1, column=1, value="2. KESIMPULAN & REKOMENDASI EVALUASI AWAL")
+        rec_hdr.font = font_sec_hdr
+        rec_hdr.fill = fill_sec_hdr
+        rec_hdr.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws1.row_dimensions[next_r1].height = 24
+
+        ws1.merge_cells(start_row=next_r1 + 1, start_column=1, end_row=next_r1 + 2, end_column=4)
+        rec_box = ws1.cell(row=next_r1 + 1, column=1, value=ringkasan_rekomendasi)
+        rec_box.font = font_body
+        rec_box.fill = fill_zebra
+        rec_box.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws1.row_dimensions[next_r1 + 1].height = 24
+        ws1.row_dimensions[next_r1 + 2].height = 24
+        ws1.freeze_panes = "A6"
+        auto_fit_columns(ws1, min_w=18, max_w=54)
+
+        # Sheet 2: Data & Konversi SMP
+        ws2 = book.create_sheet(title="Data & Konversi SMP")
+        add_banner(
+            ws2,
+            "DATA GEOMETRIK, VOLUME INTERVAL & KONVERSI SATUAN SMP",
+            f"Simpang: {identitas.get('nama_simpang') or '-'} | {info_tipe_simpang}",
+            max(len(df_konversi.columns), len(df_input_geometri.columns))
+        )
+        r_after_geo = write_table_block(ws2, 4, "1. DATA GEOMETRIK & PARAMETER AWAL PENDEKAT", df_input_geometri)
+        r_after_smp = write_table_block(ws2, r_after_geo, "2. REKAPITULASI ARUS LALU LINTAS & KONVERSI KE SMP", df_konversi, highlight_last_row=True)
+        write_table_block(ws2, r_after_smp, "3. RINCIAN DATA VOLUME PER INTERVAL WAKTU", df_interval_raw)
+        ws2.freeze_panes = "A6"
+        auto_fit_columns(ws2, min_w=13, max_w=42)
+
+        # Sheet 3: Perhitungan APILL
+        ws3 = book.create_sheet(title="Perhitungan APILL")
+        add_banner(
+            ws3,
+            "PERENCANAAN WAKTU SINYAL & KINERJA APILL (PKJI 2023 / WEBSTER)",
+            f"Jumlah Fase: {apill_data['n_fase']} | WHH: {apill_data['w_HH']:.1f} dtk | RAS: {apill_data['ras']:.3f} | Siklus Terpilih: {apill_data['s_terpilih']:.1f} dtk",
+            len(df_apill.columns)
+        )
+        df_ringkas_sinyal = pd.DataFrame({
+            "Komponen Perancangan Sinyal": [
+                "Jumlah Fase",
+                "Waktu Merah Semua w_MS (detik/fase)",
+                "Waktu Kuning w_K (detik/fase)",
+                "Waktu Hilang Hijau Total WHH (detik)",
+                "Rasio Arus Simpang RAS = ∑(Rq/J)_kritis",
+                "Waktu Siklus Webster s0 (detik)",
+                "Waktu Siklus Terpilih s (detik)",
+                "Total Waktu Hijau Efektif g_total (detik)"
+            ],
+            "Nilai": [
+                apill_data["n_fase"],
+                round(apill_data["w_MS"], 1),
+                round(apill_data["w_K"], 1),
+                round(apill_data["w_HH"], 1),
+                round(apill_data["ras"], 3),
+                round(apill_data["s0"], 1),
+                round(apill_data["s_terpilih"], 1),
+                round(apill_data["hijau_efektif_total"], 1),
+            ]
+        })
+        r_after_sig = write_table_block(ws3, 4, "1. PARAMETER WAKTU SIKLUS & RASIO ARUS SIMPANG (RAS)", df_ringkas_sinyal)
+        write_table_block(ws3, r_after_sig, "2. HASIL PERHITUNGAN PENDEKAT SETELAH PERENCANAAN APILL", df_apill)
+        ws3.freeze_panes = "A6"
+        auto_fit_columns(ws3, min_w=13, max_w=42)
+
+        # Sheet 4: Kinerja & Evaluasi
+        ws4 = book.create_sheet(title="Kinerja & Evaluasi")
+        add_banner(
+            ws4,
+            "KINERJA SIMPANG, PERBANDINGAN SKENARIO & EVALUASI FASE",
+            f"Simpang: {identitas.get('nama_simpang') or '-'} | {info_tipe_simpang}",
+            max(len(df_kinerja_awal.columns), len(df_perbandingan.columns), len(df_band_fase.columns))
+        )
+        r_after_awal = write_table_block(ws4, 4, "1. KINERJA SIMPANG KONDISI AWAL / EKSISTING (HINGGA LOS)", df_kinerja_awal)
+        r_after_comp = write_table_block(ws4, r_after_awal, "2. PERBANDINGAN KINERJA: KONDISI AWAL VS RENCANA APILL", df_perbandingan)
+        write_table_block(ws4, r_after_comp, "3. PERBANDINGAN SKENARIO PENGATURAN FASE (2, 3 & 4 FASE)", df_band_fase)
+        ws4.freeze_panes = "A6"
+        auto_fit_columns(ws4, min_w=13, max_w=42)
+
+        if "Sheet" in book.sheetnames and len(book.sheetnames) > 1:
+            book.remove(book["Sheet"])
+
+    return wb.getvalue()
 
 
 # ==========================================
@@ -1759,8 +2055,34 @@ else:
         "LOS APILL": df_apill_global["LOS"]
     })
 
+    rows_band_fase_global = []
+    for f_opt in [2, 3, 4]:
+        res_f_g = hitung_perencanaan_apill_webster(
+            data_input=data_input,
+            custom_emp_map=custom_emp_map,
+            pendekat_aktif=pendekat_aktif_list,
+            jumlah_fase=f_opt,
+            w_MS=w_MS,
+            w_K=w_K,
+            F_UK=F_UK,
+        )
+        df_f_g = res_f_g["df_apill"]
+        rows_band_fase_global.append({
+            "Pengaturan Fase": f"{f_opt} Fase",
+            "WHH (s)": round(res_f_g["w_HH"], 1),
+            "RAS": round(res_f_g["ras"], 3),
+            "Siklus Webster s (s)": round(res_f_g["s_terpilih"], 1),
+            "Max DJ": round(df_f_g["DJ"].max(), 3),
+            "Max PA (m)": round(df_f_g["PA (m)"].max(), 1),
+            "RKH Rata-rata": round(df_f_g["RKH"].mean(), 3),
+            "Total NKH (smp)": round(df_f_g["NKH (smp)"].sum(), 1),
+            "Tundaan Rata-rata (s/smp)": round(df_f_g["Tundaan (s/smp)"].mean(), 2),
+            "LOS Terburuk": df_f_g["LOS"].max(),
+        })
+    df_band_fase_global = pd.DataFrame(rows_band_fase_global)
+
     # ==========================================================
-    # SIDEBAR BAWAH: HISTORY & EKSPOR EXCEL
+    # SIDEBAR BAWAH: HISTORY & EKSPOR EXCEL TERSTRUKTUR
     # ==========================================================
     st.sidebar.divider()
     st.sidebar.subheader("🕒 History")
@@ -1789,31 +2111,31 @@ else:
     else:
         st.sidebar.caption("Belum ada riwayat tersimpan.")
 
-    st.sidebar.subheader("📥 Ekspor Excel (Mode 1, 2, 3)")
+    st.sidebar.subheader("📥 Ekspor Excel Terstruktur (.xlsx)")
     ket_map_aktif = st.session_state.keterangan_pendekat
     daftar_pendekat_ket = ", ".join(
         format_label_pendekat(p, ket_map_aktif, mode="inline") for p in pendekat_aktif_list
     )
 
-    df_id_sheet = pd.DataFrame({
-        "Parameter": [
-            "Nama Simpang", "Tipe Simpang", "Pendekat Aktif", "Ruas Jalan",
-            "Kota / Kabupaten", "Tanggal Survei", "Jam Survei", "Kondisi Cuaca",
-            "Surveyor", "Interval Survei", "Ukuran Kota", "Jumlah Fase",
-            "Waktu Siklus Estimasi (s)", "Siklus Webster Terpilih (s)"
-        ],
-        "Keterangan": [
-            identitas["nama_simpang"], info_tipe_simpang, daftar_pendekat_ket,
-            identitas["ruas_jalan"], identitas["kota"], tgl_tampil,
-            identitas["jam_survei"], identitas["cuaca"], identitas["surveyor"],
-            f"{jml_interval_aktif} interval × {durasi_menit_aktif} menit ({jml_interval_aktif * durasi_menit_aktif} menit)",
-            ukuran_kota, fase, round(c_s_awal, 1), round(apill_global["s_terpilih"], 1)
-        ]
-    })
+    rows_geometri_xl = []
+    for p in pendekat_aktif_list:
+        d_p = data_input.get(p, DEFAULT_INPUT[p])
+        emp_p = custom_emp_map.get(p, get_emp_pkji(d_p.get("tipe", "P")))
+        le_p = max(0.5, float(d_p.get("L", 7.0)) - float(d_p.get("L_BKiJT", 0.0)))
+        rows_geometri_xl.append({
+            "Pendekat": format_label_pendekat(p, ket_map_aktif, mode="inline"),
+            "Tipe Pendekat": d_p.get("tipe", "P"),
+            "Lebar L (m)": round(float(d_p.get("L", 7.0)), 2),
+            "Lebar BKiJT (m)": round(float(d_p.get("L_BKiJT", 0.0)), 2),
+            "Lebar Efektif L_E (m)": round(le_p, 2),
+            "Waktu Hijau Awal w_H (s)": round(float(d_p.get("w_H", 25.0)), 1),
+            "eMP (MP/KB/SM/KTB)": f"{emp_p['MP']:.2f} / {emp_p['KB']:.2f} / {emp_p['SM']:.2f} / {emp_p['KTB']:.2f}",
+        })
+    df_geometri_xl = pd.DataFrame(rows_geometri_xl)
 
     rows_interval_excel = []
     for p in pendekat_aktif_list:
-        label_p_xl = format_label_pendekat(p, ket_map_aktif, mode="newline")
+        label_p_xl = format_label_pendekat(p, ket_map_aktif, mode="inline")
         baris_p = st.session_state.interval_data.get(p, [])[:jml_interval_aktif]
         for idx_i, b_i in enumerate(baris_p):
             m_awal = idx_i * durasi_menit_aktif
@@ -1828,27 +2150,47 @@ else:
             })
     df_interval_excel = pd.DataFrame(rows_interval_excel)
 
-    excel_buf = io.BytesIO()
-    with pd.ExcelWriter(excel_buf, engine="openpyxl") as writer:
-        df_id_sheet.to_excel(writer, sheet_name="Identitas Survei", index=False)
-        df_interval_excel.to_excel(writer, sheet_name="Mode 1 - Data Interval", index=False)
-        siapkan_df_excel_dengan_keterangan(df_konversi_global, ket_map_aktif).to_excel(
-            writer, sheet_name="Mode 1 - Konversi SMP", index=False
+    max_dj_xl = df_awal["DJ"].max()
+    los_xl = df_awal["LOS"].max()
+    tundaan_xl = df_awal["Tundaan (s/smp)"].mean()
+    rekom_xl_teks = (
+        f"Direkomendasikan / Layak Dipertimbangkan Pemasangan APILL — DJ maks {max_dj_xl:.3f}, "
+        f"tundaan rata-rata {tundaan_xl:.2f} s/smp, LOS terburuk {los_xl}. "
+        f"Perencanaan APILL tetap disusun lengkap pada sheet Perhitungan APILL."
+        if (max_dj_xl > 0.85 or los_xl in ("D", "E", "F") or tundaan_xl > 25.0)
+        else (
+            f"Belum Mendesak Pemasangan APILL pada Kondisi Saat Ini — DJ maks {max_dj_xl:.3f} (≤ 0,85), "
+            f"tundaan rata-rata {tundaan_xl:.2f} s/smp, LOS terburuk {los_xl}. "
+            f"Perencanaan APILL tetap disusun lengkap pada sheet Perhitungan APILL."
         )
-        siapkan_df_excel_dengan_keterangan(df_awal, ket_map_aktif).to_excel(
-            writer, sheet_name="Mode 2 - Kinerja Lengkap", index=False
-        )
-        siapkan_df_excel_dengan_keterangan(df_apill_global, ket_map_aktif).to_excel(
-            writer, sheet_name="Mode 3 - Rencana APILL", index=False
-        )
-        siapkan_df_excel_dengan_keterangan(df_banding_global, ket_map_aktif).to_excel(
-            writer, sheet_name="Mode 3 - Perbandingan", index=False
-        )
+    )
+
+    excel_bytes = buat_workbook_excel_terstruktur(
+        identitas=identitas,
+        tgl_tampil=tgl_tampil,
+        info_tipe_simpang=info_tipe_simpang,
+        daftar_pendekat_ket=daftar_pendekat_ket,
+        jml_interval=jml_interval_aktif,
+        durasi_menit=durasi_menit_aktif,
+        ukuran_kota=ukuran_kota,
+        F_UK=F_UK,
+        c_s_awal=c_s_awal,
+        w_hh_awal=w_hh_awal,
+        df_input_geometri=df_geometri_xl,
+        df_interval_raw=df_interval_excel,
+        df_konversi=siapkan_df_excel_dengan_keterangan(df_konversi_global, ket_map_aktif),
+        apill_data=apill_global,
+        df_apill=siapkan_df_excel_dengan_keterangan(df_apill_global, ket_map_aktif),
+        df_kinerja_awal=siapkan_df_excel_dengan_keterangan(df_awal, ket_map_aktif),
+        df_perbandingan=siapkan_df_excel_dengan_keterangan(df_banding_global, ket_map_aktif),
+        df_band_fase=df_band_fase_global,
+        ringkasan_rekomendasi=rekom_xl_teks,
+    )
 
     st.sidebar.download_button(
-        label="📊 Download Excel (.xlsx)",
-        data=excel_buf.getvalue(),
-        file_name=f"PKJI_{identitas['nama_simpang'].replace(' ', '_') or 'Simpang'}_Mode1_2_3.xlsx",
+        label="📊 Download Excel Terstruktur (.xlsx)",
+        data=excel_bytes,
+        file_name=f"PKJI_{identitas['nama_simpang'].replace(' ', '_') or 'Simpang'}_Terstruktur.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True
     )
@@ -1946,7 +2288,22 @@ else:
             "Volume per interval dijumlahkan langsung apa adanya dan dikonversi ke satuan `smp` untuk seluruh mode."
         )
 
-        st.markdown("#### 2. Input Volume Kendaraan per Interval Waktu (kend/interval)")
+        # REVISI 2: Ringkasan Data Input Awal yang Bersih & Terbaca
+        st.markdown("#### 2. Ringkasan Data Geometri & Parameter Awal Pendekat")
+        render_tabel_cantik(
+            df_geometri_xl.rename(columns={"Pendekat": "Pendekat_Label"}).assign(
+                Pendekat=pendekat_aktif_list
+            )[["Pendekat", "Tipe Pendekat", "Lebar L (m)", "Lebar BKiJT (m)", "Lebar Efektif L_E (m)", "Waktu Hijau Awal w_H (s)", "eMP (MP/KB/SM/KTB)"]],
+            format_cols={
+                "Lebar L (m)": "{:.2f}",
+                "Lebar BKiJT (m)": "{:.2f}",
+                "Lebar Efektif L_E (m)": "{:.2f}",
+                "Waktu Hijau Awal w_H (s)": "{:.1f}",
+            },
+            ket_pendekat_map=st.session_state.keterangan_pendekat
+        )
+
+        st.markdown("#### 3. Input Volume Kendaraan per Interval Waktu (kend/interval)")
 
         tabs_pendekat = st.tabs([
             f"📍 Pendekat {p}" + (f" ({st.session_state.keterangan_pendekat[p]})" if st.session_state.keterangan_pendekat.get(p, "").strip() else "")
@@ -2038,7 +2395,7 @@ else:
             })
             data_input_m1[p] = d_copy
 
-        st.markdown("#### 3. Tabel Rekapitulasi Total Interval & Konversi Satuan SMP")
+        st.markdown("#### 4. Tabel Rekapitulasi Total Interval & Konversi Satuan SMP")
         df_konversi = hitung_konversi_smp(data_input_m1, custom_emp_map, pendekat_aktif_list)
         render_tabel_cantik(
             df_konversi,
@@ -2078,6 +2435,13 @@ else:
         k2.metric("Max Panjang Antrean (PA)", f"{df_awal['PA (m)'].max():.1f} m")
         k3.metric("Total Kendaraan Henti (NKH)", f"{df_awal['NKH (smp)'].sum():,.1f} smp")
         k4.metric("Tundaan Rata-rata & LOS", f"{df_awal['Tundaan (s/smp)'].mean():.2f} s/smp ({df_awal['LOS'].max()})")
+
+        with st.expander("Rincian & Dasar Perhitungan Kinerja Eksisting", expanded=False):
+            st.markdown(
+                f"* **Waktu Siklus Estimasi & Waktu Hilang:** `WHH = {fase} × ({w_MS:.1f} + {w_K:.1f}) = {w_hh_awal:.1f} detik`, "
+                f"`c_s = {c_s_awal:.1f} detik`, dengan faktor ukuran kota `F_UK = {F_UK:.2f}` (`{ukuran_kota}` juta jiwa).\n"
+                f"* **Kriteria Evaluasi DJ & LOS:** Nilai `DJ ≤ 0,85` menandakan kapasitas masih mencukupi; kategori `LOS` ditentukan dari tundaan rata-rata (`T_LL + T_G`) sesuai pedoman PKJI."
+            )
 
         st.markdown("### 📋 Tabel Rekapitulasi Perhitungan Simpang (Kapasitas, DJ, Antrean, NKH, Tundaan & LOS)")
         render_tabel_cantik(
@@ -2377,13 +2741,13 @@ else:
         m3.metric("Siklus Webster (s0 → s)", f"{hasil_apill['s0']:.1f} → {hasil_apill['s_terpilih']:.1f} dtk", f"Hijau tot: {hasil_apill['hijau_efektif_total']:.1f} dtk")
         m4.metric("Kinerja APILL (Max DJ / LOS)", f"{df_apill['DJ'].max():.3f} / {df_apill['LOS'].max()}", f"Tundaan: {df_apill['Tundaan (s/smp)'].mean():.2f} s/smp")
 
-        st.caption(hasil_apill["catatan_ras"])
-
-        ringkasan_fase_teks = " | ".join(
-            f"**Fase {f}**: w_H = **{hasil_apill['wh_per_fase'][f]:.1f} dtk** (kritis: {hasil_apill['penentu_per_fase'][f]}, Rq/J = {hasil_apill['kritis_per_fase'][f]:.3f})"
-            for f in range(1, n_fase_apill + 1)
-        )
-        st.info(f"**Pembagian Waktu Hijau Efektif per Fase:** {ringkasan_fase_teks}")
+        with st.expander("Rincian & Dasar Perhitungan Sinyal APILL", expanded=False):
+            st.markdown(f"* **Status RAS:** {hasil_apill['catatan_ras']}")
+            for f_num in range(1, n_fase_apill + 1):
+                st.markdown(
+                    f"* **Fase {f_num}:** Waktu hijau efektif `w_H = {hasil_apill['wh_per_fase'][f_num]:.1f} detik`, "
+                    f"pendekat penentu kritis **{hasil_apill['penentu_per_fase'][f_num]}** dengan rasio arus `Rq/J = {hasil_apill['kritis_per_fase'][f_num]:.3f}`."
+                )
 
         render_kotak_hitungan([
             f"WHH = {n_fase_apill} × (w_MS {w_ms_apill:.1f} + w_K {w_k_apill:.1f}) = {hasil_apill['w_HH']:.1f} detik",
@@ -2502,8 +2866,8 @@ else:
 
         st.markdown("#### 5. Catatan & Interpretasi Perencanaan APILL")
         st.markdown(
-            "* **Keseimbangan Fase & Siklus (Webster):** Penambahan jumlah fase meningkatkan total waktu hilang hijau (`WHH = Σ(w_MS + w_K)`) dan cenderung memperpanjang waktu siklus (`s`), tetapi dapat menekan konflik pergerakan berlawanan arah/belok kanan[cite: 14, 17]. Pilih konfigurasi fase yang menjaga `DJ` tetap terkendali (`≤ 0,85`) dengan tundaan dan panjang antrean paling seimbang[cite: 12, 17, 35].\n"
-            "* **Kendaraan Henti (RKH & NKH) dan Tundaan (T_LL + T_G):** Perhatikan kombinasi rasio kendaraan henti (`RKH`), jumlah kendaraan henti (`NKH`), tundaan lalu lintas (`T_LL`), dan tundaan geometrik (`T_G`)[cite: 15, 22, 25]. Jika tundaan masih tinggi atau LOS belum memuaskan, evaluasi kembali jumlah fase, panjang siklus, maupun lebar efektif pendekat (`L_E`)[cite: 12, 15, 17]."
+            "* **Keseimbangan Fase & Siklus (Webster):** Penambahan jumlah fase meningkatkan total waktu hilang hijau (`WHH = Σ(w_MS + w_K)`) dan cenderung memperpanjang waktu siklus (`s`), tetapi dapat menekan konflik pergerakan berlawanan arah/belok kanan. Pilih konfigurasi fase yang menjaga `DJ` tetap terkendali (`≤ 0,85`) dengan tundaan dan panjang antrean paling seimbang.\n"
+            "* **Kendaraan Henti (RKH & NKH) dan Tundaan (T_LL + T_G):** Perhatikan kombinasi rasio kendaraan henti (`RKH`), jumlah kendaraan henti (`NKH`), tundaan lalu lintas (`T_LL`), dan tundaan geometrik (`T_G`). Jika tundaan masih tinggi atau LOS belum memuaskan, evaluasi kembali jumlah fase, panjang siklus, maupun lebar efektif pendekat (`L_E`)."
         )
 
     # ==========================================================
