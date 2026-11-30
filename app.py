@@ -211,76 +211,81 @@ if "rumus_terpilih" not in st.session_state:
 
 
 # ==========================================
-# TEMA WARNA & FRAME TRANSPORTASI (MURNI CSS)
+# TEMA WARNA KONTRAS TINGGI (MODE TERANG & GELAP)
 # ==========================================
 def terapkan_tema(is_dark: bool):
     if is_dark:
         palet = {
-            "bg_main": "#081024",
-            "bg_secondary": "#0E1A38",
-            "bg_card": "#13234A",
-            "bg_input": "#0B1633",
-            "bg_calc": "#0E1C3D",
-            "calc_text": "#F5EEDD",
-            "border": "#3B62A8",
-            "primary": "#84B3CE",
-            "primary_hover": "#679BB8",
-            "primary_text": "#061026",
-            "text_main": "#F5EEDD",
-            "text_muted": "#D8E6F3",
-            "placeholder": "#8FA7C7",
-            "alert_bg": "#152B59",
-            "alert_text": "#F5EEDD",
-            "alert_border": "#84B3CE",
-            "table_head_bg": "#16587B",
-            "table_head_text": "#F5EEDD",
-            "table_row_even": "#0E1C3D",
-            "table_row_odd": "#14254E",
-            "table_hover": "#1D356B",
-            "chart_bg": "#0E1A38",
-            "chart_text": "#F5EEDD",
-            "chart_grid": "#2A4785",
-            "road_line": "rgba(132, 179, 206, 0.04)",
-            "road_dash": "rgba(245, 238, 221, 0.035)",
-            "frame_stroke": "rgba(132, 179, 206, 0.14)",
-            "frame_road": "rgba(132, 179, 206, 0.09)"
+            "bg_main": "#0B1324",
+            "bg_secondary": "#111D36",
+            "bg_card": "#162238",
+            "bg_card_alt": "#1E2E4A",
+            "bg_input": "#0F192E",
+            "bg_calc": "#132038",
+            "calc_text": "#F8FAFC",
+            "border": "#2A3B59",
+            "primary": "#38BDF8",
+            "primary_hover": "#0EA5E9",
+            "primary_text": "#081120",
+            "text_main": "#F8FAFC",
+            "text_muted": "#CBD5E1",
+            "placeholder": "#94A3B8",
+            "alert_bg": "#172A46",
+            "alert_text": "#F8FAFC",
+            "alert_border": "#38BDF8",
+            "table_head_bg": "#1D3557",
+            "table_head_text": "#F8FAFC",
+            "table_row_even": "#162238",
+            "table_row_odd": "#1B2A44",
+            "table_hover": "#24395C",
+            "chart_bg": "#162238",
+            "chart_text": "#F8FAFC",
+            "chart_grid": "#334155",
+            "chart_bar_alt": "#34D399",
+            "road_line": "rgba(148, 163, 184, 0.05)",
+            "road_dash": "rgba(248, 250, 252, 0.035)",
+            "frame_stroke": "rgba(148, 163, 184, 0.16)",
+            "frame_road": "rgba(56, 189, 248, 0.14)"
         }
     else:
         palet = {
-            "bg_main": "#F5EEDD",
-            "bg_secondary": "#84B3CE",
+            "bg_main": "#F0F6FC",
+            "bg_secondary": "#E2ECF7",
             "bg_card": "#FFFFFF",
+            "bg_card_alt": "#EBF3FA",
             "bg_input": "#FFFFFF",
-            "bg_calc": "#FFFFFF",
-            "calc_text": "#0E3950",
-            "border": "#16587B",
-            "primary": "#16587B",
-            "primary_hover": "#0F405A",
-            "primary_text": "#F5EEDD",
-            "text_main": "#0E3950",
-            "text_muted": "#16587B",
-            "placeholder": "#5C7E91",
-            "alert_bg": "#DCECF5",
-            "alert_text": "#0E3950",
-            "alert_border": "#16587B",
-            "table_head_bg": "#16587B",
-            "table_head_text": "#F5EEDD",
+            "bg_calc": "#F8FAFC",
+            "calc_text": "#0F172A",
+            "border": "#CBD5E1",
+            "primary": "#0F4C81",
+            "primary_hover": "#0B3961",
+            "primary_text": "#FFFFFF",
+            "text_main": "#0F172A",
+            "text_muted": "#334155",
+            "placeholder": "#64748B",
+            "alert_bg": "#E6F0FA",
+            "alert_text": "#0F172A",
+            "alert_border": "#0F4C81",
+            "table_head_bg": "#0F4C81",
+            "table_head_text": "#FFFFFF",
             "table_row_even": "#FFFFFF",
-            "table_row_odd": "#EBF4F9",
-            "table_hover": "#CFE4F0",
+            "table_row_odd": "#F4F8FC",
+            "table_hover": "#E2ECF7",
             "chart_bg": "#FFFFFF",
-            "chart_text": "#0E3950",
-            "chart_grid": "#9BBFD4",
-            "road_line": "rgba(22, 88, 123, 0.045)",
-            "road_dash": "rgba(132, 179, 206, 0.12)",
-            "frame_stroke": "rgba(22, 88, 123, 0.15)",
-            "frame_road": "rgba(22, 88, 123, 0.10)"
+            "chart_text": "#0F172A",
+            "chart_grid": "#CBD5E1",
+            "chart_bar_alt": "#15803D",
+            "road_line": "rgba(15, 76, 129, 0.045)",
+            "road_dash": "rgba(15, 23, 42, 0.03)",
+            "frame_stroke": "rgba(15, 76, 129, 0.14)",
+            "frame_road": "rgba(15, 76, 129, 0.12)"
         }
 
     st.markdown(
         f"""
         <style>
-        .stApp, [data-testid="stAppViewContainer"] {{
+        /* Latar belakang utama & garis koordinat halus */
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
             background-color: {palet['bg_main']} !important;
             background-image:
                 linear-gradient(90deg, transparent 49.5%, {palet['road_dash']} 49.5%, {palet['road_dash']} 50.5%, transparent 50.5%),
@@ -294,6 +299,7 @@ def terapkan_tema(is_dark: bool):
         [data-testid="stAppViewContainer"] > .main {{
             position: relative;
             z-index: 1;
+            background-color: transparent !important;
         }}
 
         .transport-frame-border {{
@@ -329,28 +335,279 @@ def terapkan_tema(is_dark: bool):
             z-index: 0;
         }}
 
-        [data-testid="stHeader"] {{
+        [data-testid="stHeader"], [data-testid="stToolbar"] {{
             background-color: transparent !important;
+            color: {palet['text_main']} !important;
         }}
 
-        [data-testid="stSidebar"], [data-testid="stSidebar"] > div {{
+        /* Sidebar */
+        [data-testid="stSidebar"], [data-testid="stSidebar"] > div, [data-testid="stSidebarContent"] {{
             background-color: {palet['bg_secondary']} !important;
-            border-right: 2px solid {palet['border']} !important;
+            color: {palet['text_main']} !important;
+            border-right: 1.5px solid {palet['border']} !important;
             z-index: 2;
         }}
 
+        /* Tipografi umum (judul, paragraf, label, caption, radio, checkbox) */
+        h1, h2, h3, h4, h5, h6,
         .stApp p, .stApp label, .stApp li,
-        [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
-        [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
-        [data-testid="stCaptionContainer"], .stCheckbox label p, .stRadio label p,
-        [data-testid="stSlider"] label p, [data-testid="stSlider"] div,
-        [data-testid="stExpander"] summary span, [data-testid="stExpander"] summary p {{
-            color: {palet['text_main']} !important;
-        }}
-        .stApp span:not(.badge):not([data-testid="stMetricDelta"] span):not(.calc-line *) {{
+        [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
+        [data-testid="stMarkdownContainer"], [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+        [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p,
+        .stCheckbox label, .stCheckbox label p,
+        .stRadio label, .stRadio label p,
+        [data-testid="stSlider"] label, [data-testid="stSlider"] label p, [data-testid="stSlider"] div {{
             color: {palet['text_main']} !important;
         }}
 
+        [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{
+            color: {palet['text_muted']} !important;
+        }}
+
+        .stApp span:not(.badge):not([data-testid="stMetricDelta"] span):not(.calc-line *) {{
+            color: inherit;
+        }}
+
+        /* Placeholder input */
+        input::placeholder, textarea::placeholder {{
+            color: {palet['placeholder']} !important;
+            opacity: 1 !important;
+            -webkit-text-fill-color: {palet['placeholder']} !important;
+        }}
+
+        /* Input teks, angka, tanggal, selectbox, multiselect */
+        [data-testid="stTextInput"] input,
+        [data-testid="stNumberInput"] input,
+        [data-testid="stDateInput"] input,
+        [data-testid="stDateInput"] > div > div,
+        [data-baseweb="input"], [data-baseweb="input"] > div,
+        [data-baseweb="select"], [data-baseweb="select"] > div, [data-baseweb="select"] > div > div {{
+            background-color: {palet['bg_input']} !important;
+            color: {palet['text_main']} !important;
+            border-color: {palet['border']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        [data-baseweb="select"] > div:hover,
+        [data-baseweb="select"] > div:focus-within,
+        [data-baseweb="input"]:focus-within,
+        [data-testid="stTextInput"] input:focus,
+        [data-testid="stNumberInput"] input:focus {{
+            border-color: {palet['primary']} !important;
+            box-shadow: 0 0 0 1px {palet['primary']} !important;
+        }}
+
+        [data-baseweb="select"] span,
+        [data-baseweb="select"] div,
+        [data-baseweb="select"] svg,
+        [data-testid="stDateInput"] input,
+        [data-testid="stDateInput"] svg {{
+            color: {palet['text_main']} !important;
+            fill: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        /* Tombol +/- pada number_input */
+        [data-testid="stNumberInput"] button,
+        [data-testid="stNumberInput"] button svg {{
+            background-color: {palet['bg_card_alt']} !important;
+            color: {palet['text_main']} !important;
+            fill: {palet['text_main']} !important;
+            border-color: {palet['border']} !important;
+        }}
+
+        /* Dropdown menu pop-up (Selectbox / Multiselect / Calendar Popover) */
+        [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="menu"],
+        [data-baseweb="menu"] ul,
+        [role="listbox"],
+        [data-testid="stCalendarPopover"] {{
+            background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
+            border: 1px solid {palet['border']} !important;
+        }}
+        [data-baseweb="popover"] li,
+        [role="listbox"] li,
+        [role="option"],
+        [data-baseweb="menu"] [role="option"] {{
+            background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+        [data-baseweb="popover"] li:hover,
+        [role="listbox"] li:hover,
+        [role="option"]:hover,
+        [aria-selected="true"][role="option"] {{
+            background-color: {palet['table_hover']} !important;
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        /* Radio group & Checkbox */
+        div[role="radiogroup"] {{
+            background-color: {palet['bg_card']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-radius: 12px !important;
+            padding: 8px 14px !important;
+        }}
+        div[role="radiogroup"] label,
+        div[role="radiogroup"] label p,
+        div[role="radiogroup"] label span {{
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        /* Expander */
+        [data-testid="stExpander"],
+        [data-testid="stExpander"] > details,
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] [data-testid="stExpanderDetails"] {{
+            background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
+            border-color: {palet['border']} !important;
+            border-radius: 10px !important;
+        }}
+        [data-testid="stExpander"] summary span,
+        [data-testid="stExpander"] summary p,
+        [data-testid="stExpander"] summary svg {{
+            color: {palet['text_main']} !important;
+            fill: {palet['text_main']} !important;
+        }}
+
+        /* Tabs */
+        [data-baseweb="tab-list"] {{
+            background-color: transparent !important;
+            border-bottom: 1px solid {palet['border']} !important;
+            gap: 6px;
+        }}
+        button[data-baseweb="tab"] {{
+            background-color: {palet['bg_card']} !important;
+            color: {palet['text_muted']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-bottom: none !important;
+            border-radius: 10px 10px 0 0 !important;
+        }}
+        button[data-baseweb="tab"] p,
+        button[data-baseweb="tab"] span {{
+            color: {palet['text_muted']} !important;
+            font-weight: 700 !important;
+            -webkit-text-fill-color: {palet['text_muted']} !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            background-color: {palet['bg_card_alt']} !important;
+            border-color: {palet['primary']} !important;
+            border-bottom: 2px solid {palet['primary']} !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] p,
+        button[data-baseweb="tab"][aria-selected="true"] span {{
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        /* Alert / Info / Success / Warning / Error */
+        [data-testid="stAlert"], [data-testid="stAlert"] > div,
+        [data-testid="stNotification"], [data-testid="stNotification"] > div {{
+            background-color: {palet['alert_bg']} !important;
+            color: {palet['alert_text']} !important;
+            border: 1px solid {palet['alert_border']} !important;
+            border-radius: 10px !important;
+        }}
+        [data-testid="stAlert"] p, [data-testid="stAlert"] span, [data-testid="stAlert"] div, [data-testid="stAlert"] svg {{
+            color: {palet['alert_text']} !important;
+            fill: {palet['alert_text']} !important;
+            -webkit-text-fill-color: {palet['alert_text']} !important;
+        }}
+
+        /* Metric */
+        [data-testid="stMetric"] {{
+            background-color: {palet['bg_card']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-left: 5px solid {palet['primary']} !important;
+            border-radius: 12px !important;
+            padding: 14px 18px !important;
+        }}
+        [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] p, [data-testid="stMetricLabel"] div {{
+            color: {palet['text_muted']} !important;
+            font-weight: 700 !important;
+            -webkit-text-fill-color: {palet['text_muted']} !important;
+        }}
+        [data-testid="stMetricValue"], [data-testid="stMetricValue"] div {{
+            color: {palet['text_main']} !important;
+            font-weight: 800 !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+        [data-testid="stMetricDelta"] {{
+            background-color: {palet['bg_card_alt']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-radius: 999px !important;
+            padding: 2px 10px !important;
+            width: fit-content !important;
+        }}
+        [data-testid="stMetricDelta"] span, [data-testid="stMetricDelta"] svg {{
+            color: {palet['text_main']} !important;
+            fill: {palet['text_main']} !important;
+            font-weight: 800 !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+
+        /* Form */
+        [data-testid="stForm"] {{
+            background-color: {palet['bg_card']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-radius: 14px !important;
+            padding: 24px !important;
+        }}
+
+        /* Tombol standar & download button */
+        .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{
+            border-radius: 10px !important;
+            border: 1px solid {palet['border']} !important;
+            background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
+            font-weight: 700 !important;
+            transition: all 0.2s ease;
+        }}
+        .stButton > button p, .stFormSubmitButton > button p, .stDownloadButton > button p,
+        .stButton > button span, .stFormSubmitButton > button span, .stDownloadButton > button span {{
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
+        .stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {{
+            border-color: {palet['primary']} !important;
+            background-color: {palet['primary']} !important;
+            color: {palet['primary_text']} !important;
+        }}
+        .stButton > button:hover p, .stFormSubmitButton > button:hover p, .stDownloadButton > button:hover p,
+        .stButton > button:hover span, .stFormSubmitButton > button:hover span, .stDownloadButton > button:hover span {{
+            color: {palet['primary_text']} !important;
+            -webkit-text-fill-color: {palet['primary_text']} !important;
+        }}
+
+        /* Tombol primary */
+        button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{
+            background-color: {palet['primary']} !important;
+            color: {palet['primary_text']} !important;
+            border: 1px solid {palet['primary']} !important;
+        }}
+        button[kind="primary"] p, button[kind="primary"] span,
+        .stFormSubmitButton > button[kind="primary"] p, .stFormSubmitButton > button[kind="primary"] span {{
+            color: {palet['primary_text']} !important;
+            -webkit-text-fill-color: {palet['primary_text']} !important;
+        }}
+        button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primary"]:hover {{
+            background-color: {palet['primary_hover']} !important;
+            border-color: {palet['primary_hover']} !important;
+        }}
+
+        /* DataFrame / DataEditor wrapper */
+        [data-testid="stDataFrame"], [data-testid="stDataEditor"] {{
+            background-color: {palet['bg_card']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-radius: 12px !important;
+        }}
+
+        /* Kotak hitungan / rumus */
         .calc-box {{
             background-color: {palet['bg_calc']} !important;
             border: 1.5px solid {palet['border']} !important;
@@ -365,15 +622,19 @@ def terapkan_tema(is_dark: bool):
         }}
         .calc-line, .calc-line span {{
             color: {palet['calc_text']} !important;
+            -webkit-text-fill-color: {palet['calc_text']} !important;
             font-weight: 600 !important;
         }}
         .calc-result, .calc-result span {{
             color: {palet['primary']} !important;
+            -webkit-text-fill-color: {palet['primary']} !important;
             font-weight: 800 !important;
         }}
 
+        /* Kartu rekomendasi APILL */
         .rekom-card {{
             background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
             border: 1.5px solid {palet['border']} !important;
             border-left: 6px solid {palet['primary']} !important;
             border-radius: 12px !important;
@@ -386,157 +647,25 @@ def terapkan_tema(is_dark: bool):
         .rekom-card.rekom-ok {{
             border-left-color: #16A34A !important;
         }}
+        .rekom-card p, .rekom-card strong {{
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
+        }}
         .rekom-title {{
             font-weight: 800 !important;
             font-size: 1.02rem !important;
             margin-bottom: 6px !important;
             color: {palet['text_main']} !important;
-        }}
-
-        [data-testid="stMetricDelta"] {{
-            background-color: #E2E8F0 !important;
-            border-radius: 999px !important;
-            padding: 2px 10px !important;
-            width: fit-content !important;
-        }}
-        [data-testid="stMetricDelta"] span, [data-testid="stMetricDelta"] svg {{
-            color: #0F172A !important;
-            fill: #0F172A !important;
-            font-weight: 800 !important;
-        }}
-
-        input::placeholder, textarea::placeholder {{
-            color: {palet['placeholder']} !important;
-            opacity: 1 !important;
-        }}
-
-        [data-testid="stTextInput"] input,
-        [data-testid="stNumberInput"] input,
-        [data-testid="stDateInput"] input,
-        [data-testid="stDateInput"] > div > div,
-        [data-baseweb="input"], [data-baseweb="input"] > div,
-        [data-baseweb="select"], [data-baseweb="select"] > div,
-        [data-baseweb="select"] > div > div {{
-            background-color: {palet['bg_input']} !important;
-            color: {palet['text_main']} !important;
-            border-color: {palet['border']} !important;
-            outline-color: {palet['primary']} !important;
-        }}
-        [data-baseweb="select"] > div,
-        [data-baseweb="select"] > div:hover,
-        [data-baseweb="select"] > div:focus-within,
-        [data-baseweb="input"]:focus-within {{
-            border-color: {palet['primary']} !important;
-            box-shadow: 0 0 0 1px {palet['primary']} !important;
-        }}
-        [data-baseweb="select"] span, [data-baseweb="select"] div, [data-baseweb="select"] svg,
-        [data-testid="stDateInput"] input {{
-            color: {palet['text_main']} !important;
-            fill: {palet['text_main']} !important;
             -webkit-text-fill-color: {palet['text_main']} !important;
         }}
-        [data-baseweb="popover"] ul, [data-baseweb="popover"] li, [role="listbox"] li {{
-            background-color: {palet['bg_card']} !important;
-            color: {palet['text_main']} !important;
-        }}
-        [data-testid="stNumberInput"] button {{
-            background-color: {palet['bg_card']} !important;
-            color: {palet['text_main']} !important;
-            border-color: {palet['border']} !important;
-        }}
 
-        [data-testid="stAlert"], [data-testid="stAlert"] > div,
-        [data-testid="stNotification"], [data-testid="stNotification"] > div {{
-            background-color: {palet['alert_bg']} !important;
-            color: {palet['alert_text']} !important;
-            border: 1px solid {palet['alert_border']} !important;
-            border-radius: 10px !important;
-        }}
-        [data-testid="stAlert"] p, [data-testid="stAlert"] span, [data-testid="stAlert"] div {{
-            color: {palet['alert_text']} !important;
-        }}
-
-        [data-testid="stExpander"] {{
-            background-color: {palet['bg_card']} !important;
-            border: 1px solid {palet['border']} !important;
-            border-radius: 10px !important;
-        }}
-
-        [data-testid="stMetric"] {{
-            background-color: {palet['bg_card']} !important;
-            border: 1px solid {palet['border']} !important;
-            border-left: 5px solid {palet['primary']} !important;
-            border-radius: 12px;
-            padding: 14px 18px;
-        }}
-        [data-testid="stMetricLabel"] p, [data-testid="stMetricLabel"] div {{
-            color: {palet['text_muted']} !important;
-            font-weight: 700 !important;
-        }}
-        [data-testid="stMetricValue"] div {{
-            color: {palet['text_main']} !important;
-            font-weight: 800 !important;
-        }}
-
-        [data-testid="stForm"] {{
-            background-color: {palet['bg_card']} !important;
-            border: 1px solid {palet['border']} !important;
-            border-radius: 14px;
-            padding: 24px;
-        }}
-
-        .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {{
-            border-radius: 10px;
-            border: 1px solid {palet['border']} !important;
-            background-color: {palet['bg_card']} !important;
-            color: {palet['text_main']} !important;
-            font-weight: 700;
-            transition: all 0.2s ease;
-        }}
-        .stButton > button p, .stFormSubmitButton > button p, .stDownloadButton > button p {{
-            color: {palet['text_main']} !important;
-        }}
-        .stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {{
-            border-color: {palet['primary']} !important;
-            background-color: {palet['primary']} !important;
-            color: {palet['primary_text']} !important;
-        }}
-        .stButton > button:hover p, .stFormSubmitButton > button:hover p, .stDownloadButton > button:hover p {{
-            color: {palet['primary_text']} !important;
-        }}
-        button[kind="primary"], button[kind="primary"] p {{
-            background-color: {palet['primary']} !important;
-            color: {palet['primary_text']} !important;
-            border: 1px solid {palet['border']} !important;
-        }}
-        button[kind="primary"]:hover, button[kind="primary"]:hover p {{
-            background-color: {palet['primary_hover']} !important;
-            color: {palet['primary_text']} !important;
-        }}
-
-        div[role="radiogroup"] {{
-            background-color: {palet['bg_card']} !important;
-            border: 1px solid {palet['border']} !important;
-            border-radius: 12px;
-            padding: 8px 14px;
-        }}
-
-        button[data-baseweb="tab"] p {{
-            color: {palet['text_muted']} !important;
-            font-weight: 700 !important;
-        }}
-        button[data-baseweb="tab"][aria-selected="true"] p {{
-            color: {palet['primary']} !important;
-        }}
-        button[data-baseweb="tab"][aria-selected="true"] {{
-            border-bottom-color: {palet['primary']} !important;
-        }}
-
+        /* Tabel HTML kustom */
         .pkji-table-wrap {{
             width: 100%;
             overflow-x: auto;
             border-radius: 12px;
             border: 1px solid {palet['border']};
+            background-color: {palet['bg_card']};
             margin: 10px 0 18px 0;
         }}
         table.pkji-table {{
@@ -544,10 +673,12 @@ def terapkan_tema(is_dark: bool):
             border-collapse: collapse;
             font-size: 0.90rem;
             font-variant-numeric: tabular-nums;
+            background-color: {palet['bg_card']} !important;
         }}
         table.pkji-table thead th {{
             background-color: {palet['table_head_bg']} !important;
             color: {palet['table_head_text']} !important;
+            -webkit-text-fill-color: {palet['table_head_text']} !important;
             font-weight: 700;
             text-align: center;
             padding: 12px 10px;
@@ -555,16 +686,17 @@ def terapkan_tema(is_dark: bool):
             white-space: nowrap;
         }}
         table.pkji-table tbody tr:nth-child(even) {{
-            background-color: {palet['table_row_even']};
+            background-color: {palet['table_row_even']} !important;
         }}
         table.pkji-table tbody tr:nth-child(odd) {{
-            background-color: {palet['table_row_odd']};
+            background-color: {palet['table_row_odd']} !important;
         }}
         table.pkji-table tbody tr:hover {{
-            background-color: {palet['table_hover']};
+            background-color: {palet['table_hover']} !important;
         }}
         table.pkji-table tbody td {{
             color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
             padding: 10px 10px;
             border-bottom: 1px solid {palet['border']};
             text-align: center;
@@ -581,9 +713,11 @@ def terapkan_tema(is_dark: bool):
             font-size: 0.78rem;
             font-weight: 500;
             color: {palet['text_muted']} !important;
+            -webkit-text-fill-color: {palet['text_muted']} !important;
             margin-top: 2px;
         }}
 
+        /* Badge status/nilai */
         span.badge {{
             display: inline-block;
             padding: 3px 10px;
@@ -591,38 +725,59 @@ def terapkan_tema(is_dark: bool):
             font-weight: 800 !important;
             font-size: 0.80rem;
         }}
-        span.badge-ok {{ background-color: #DCFCE7 !important; color: #14532D !important; border: 1px solid #86EFAC; }}
-        span.badge-warn {{ background-color: #FEF3C7 !important; color: #78350F !important; border: 1px solid #FCD34D; }}
-        span.badge-bad {{ background-color: #FEE2E2 !important; color: #7F1D1D !important; border: 1px solid #FCA5A5; }}
-        span.badge-info {{ background-color: #DCECF5 !important; color: #0E3950 !important; border: 1px solid #84B3CE; }}
+        span.badge-ok {{
+            background-color: #DCFCE7 !important;
+            color: #14532D !important;
+            -webkit-text-fill-color: #14532D !important;
+            border: 1px solid #86EFAC;
+        }}
+        span.badge-warn {{
+            background-color: #FEF3C7 !important;
+            color: #78350F !important;
+            -webkit-text-fill-color: #78350F !important;
+            border: 1px solid #FCD34D;
+        }}
+        span.badge-bad {{
+            background-color: #FEE2E2 !important;
+            color: #7F1D1D !important;
+            -webkit-text-fill-color: #7F1D1D !important;
+            border: 1px solid #FCA5A5;
+        }}
+        span.badge-info {{
+            background-color: #E0F2FE !important;
+            color: #0C4A6E !important;
+            -webkit-text-fill-color: #0C4A6E !important;
+            border: 1px solid #7DD3FC;
+        }}
 
+        /* Kartu materi & quote */
         .materi-card {{
             background-color: {palet['bg_card']} !important;
+            color: {palet['text_main']} !important;
             border: 1.5px solid {palet['border']} !important;
             border-left: 6px solid {palet['primary']} !important;
             border-radius: 12px !important;
             padding: 18px 22px !important;
             margin: 14px 0 20px 0 !important;
         }}
-        .materi-card h4, .materi-card h5 {{
+        .materi-card h4, .materi-card h5, .materi-card p, .materi-card li, .materi-card strong {{
             color: {palet['text_main']} !important;
-            margin-top: 0 !important;
-        }}
-        .materi-card p, .materi-card li {{
-            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
             line-height: 1.65 !important;
         }}
 
         .quote-box {{
-            background-color: {palet['bg_card']};
-            border: 1px solid {palet['border']};
-            border-left: 6px solid {palet['primary']};
-            border-radius: 12px;
-            padding: 16px 20px;
-            margin-top: 12px;
-        }}
-        .quote-box p {{
+            background-color: {palet['bg_card']} !important;
             color: {palet['text_main']} !important;
+            border: 1px solid {palet['border']} !important;
+            border-left: 6px solid {palet['primary']} !important;
+            border-radius: 12px !important;
+            padding: 16px 20px !important;
+            margin-top: 12px !important;
+        }}
+        .quote-box p, .quote-box strong {{
+            color: {palet['text_main']} !important;
+            -webkit-text-fill-color: {palet['text_main']} !important;
             font-style: italic;
             margin: 0;
         }}
@@ -914,14 +1069,6 @@ def hitung_perencanaan_apill_webster(
     override_tipe: dict = None,
     override_siklus_manual: float = None,
 ):
-    """
-    Menghitung perencanaan sinyal APILL berbasis alur PKJI 2023 (SA-I s.d. SA-V) & Webster:
-    - Tipe pendekat (P vs O) & pembagian fase
-    - wMS, wK, WHH = Σ(wMS + wK)
-    - J0, J, Rasio Arus (Rq/J = q/J), Rasio Arus Simpang (RAS)
-    - Waktu Siklus Webster (s0) & Siklus Terpilih (s), Waktu Hijau Efektif (wHi)
-    - Kinerja setelah APILL: C, DJ, Nq, PA, RKH, NKH, TLL, TG, T, LOS
-    """
     override_L = override_L or {}
     override_BK = override_BK or {}
     override_tipe = override_tipe or {}
@@ -929,7 +1076,6 @@ def hitung_perencanaan_apill_webster(
     n_fase = max(2, int(jumlah_fase))
     w_hh = n_fase * (float(w_MS) + float(w_K))
 
-    # Mapping fase default per pendekat aktif
     fase_map = {}
     for idx, p in enumerate(pendekat_aktif):
         if n_fase == 2:
@@ -982,7 +1128,6 @@ def hitung_perencanaan_apill_webster(
             "Rq/J": rq_j,
         })
 
-    # Arus kritis (Rq/J kritis) per fase
     kritis_per_fase = {}
     penentu_per_fase = {}
     for f in range(1, n_fase + 1):
@@ -1575,11 +1720,6 @@ else:
 
     df_konversi_global = hitung_konversi_smp(data_input, custom_emp_map, pendekat_aktif_list)
 
-    # Sinkronisasi aman untuk pendekat aktif & SEMUA_PENDEKAT
-    default_wh_safe = {
-        p: get_param_pendekat_aman(data_input, p, "w_H", DEFAULT_INPUT[p]["w_H"])
-        for p in SEMUA_PENDEKAT
-    }
     default_l_safe = {
         p: get_param_pendekat_aman(data_input, p, "L", DEFAULT_INPUT[p]["L"])
         for p in SEMUA_PENDEKAT
@@ -1851,7 +1991,7 @@ else:
                 df_edit_input = pd.DataFrame(rows_edit)
                 edited_df = st.data_editor(
                     df_edit_input,
-                    key=f"editor_interval_{p}_{durasi_menit_baru}_{jml_interval_baru}",
+                    key=f"editor_interval_{p}_{durasi_menit_baru}_{jml_interval_baru}_{st.session_state.tema_gelap}",
                     use_container_width=True,
                     hide_index=True,
                     disabled=["Interval Waktu"],
@@ -1946,7 +2086,6 @@ else:
             ket_pendekat_map=st.session_state.keterangan_pendekat
         )
 
-        # Kesimpulan & Rekomendasi Pemasangan APILL
         pendekat_kritis = df_awal[df_awal["DJ"] > 0.85]["Pendekat"].tolist()
         max_dj = df_awal["DJ"].max()
         rata_dj = df_awal["DJ"].mean()
@@ -2048,6 +2187,11 @@ else:
             for p in df_awal["Pendekat"]
         ]
 
+        plt.rcParams["text.color"] = palet_aktif["chart_text"]
+        plt.rcParams["axes.labelcolor"] = palet_aktif["chart_text"]
+        plt.rcParams["xtick.color"] = palet_aktif["chart_text"]
+        plt.rcParams["ytick.color"] = palet_aktif["chart_text"]
+
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.3))
         fig.patch.set_facecolor(palet_aktif["chart_bg"])
         for ax in (ax1, ax2):
@@ -2056,26 +2200,27 @@ else:
             ax.xaxis.label.set_color(palet_aktif["chart_text"])
             ax.yaxis.label.set_color(palet_aktif["chart_text"])
             ax.title.set_color(palet_aktif["chart_text"])
-            ax.grid(axis="y", linestyle=":", alpha=0.45, color=palet_aktif["chart_grid"])
+            ax.grid(axis="y", linestyle=":", alpha=0.55, color=palet_aktif["chart_grid"])
             for spine in ax.spines.values():
                 spine.set_color(palet_aktif["chart_grid"])
 
-        colors = ["#EF4444" if x > 0.85 else palet_aktif["primary"] for x in df_awal["DJ"]]
+        colors = ["#DC2626" if x > 0.85 else palet_aktif["primary"] for x in df_awal["DJ"]]
         ax1.bar(label_grafik, df_awal["DJ"], color=colors)
-        ax1.axhline(0.85, color="#EF4444", linestyle="--", label="Batas Kritis DJ = 0,85")
+        ax1.axhline(0.85, color="#DC2626", linestyle="--", label="Batas Kritis DJ = 0,85")
         ax1.set_title("Derajat Kejenuhan (DJ) per Pendekat")
         ax1.set_ylabel("DJ")
         ax1.set_ylim(0, max(1.0, df_awal["DJ"].max() * 1.2))
-        leg = ax1.legend()
+        leg = ax1.legend(facecolor=palet_aktif["chart_bg"], edgecolor=palet_aktif["chart_grid"])
         for text in leg.get_texts():
             text.set_color(palet_aktif["chart_text"])
 
-        ax2.bar(label_grafik, df_awal["PA (m)"], color="#2E8B57")
+        ax2.bar(label_grafik, df_awal["PA (m)"], color=palet_aktif["chart_bar_alt"])
         ax2.set_title("Panjang Antrean (PA) per Pendekat")
         ax2.set_ylabel("Panjang Antrean (meter)")
 
         plt.tight_layout()
-        st.pyplot(fig)
+        st.pyplot(fig, clear_figure=True)
+        plt.close(fig)
 
         st.markdown("#### 🔍 Penjelasan Arti Grafik")
         st.markdown(
@@ -2110,7 +2255,6 @@ else:
 
         df_pertama = st.session_state.hasil_pertama_df.copy()
 
-        # Inisialisasi state evaluasi/perencanaan APILL secara aman
         for p in SEMUA_PENDEKAT:
             st.session_state.setdefault(f"apill_tipe_{p}", data_input.get(p, DEFAULT_INPUT[p]).get("tipe", "P"))
             st.session_state.setdefault(f"apill_L_{p}", default_l_safe[p])
